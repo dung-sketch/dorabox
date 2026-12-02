@@ -48,11 +48,20 @@ pub struct Post {
 
 impl SupabaseService {
     pub fn new(base_url: &str, service_role_key: &str) -> Self {
+        let clean_key = service_role_key
+            .trim()
+            .trim_matches('"')
+            .trim_matches('\'')
+            .trim()
+            .to_string();
         let mut headers = HeaderMap::new();
-        if let Ok(key_val) = HeaderValue::from_str(service_role_key) {
+        if let Ok(key_val) = HeaderValue::from_str(&clean_key) {
             headers.insert("apikey", key_val.clone());
-            if let Ok(auth_val) = HeaderValue::from_str(&format!("Bearer {}", service_role_key)) {
-                headers.insert(AUTHORIZATION, auth_val);
+            // Với Supabase Secret key mới (sb_secret_...) chỉ gửi header apikey; JWT legacy mới kèm Bearer
+            if !clean_key.starts_with("sb_secret_") {
+                if let Ok(auth_val) = HeaderValue::from_str(&format!("Bearer {}", clean_key)) {
+                    headers.insert(AUTHORIZATION, auth_val);
+                }
             }
         }
 
@@ -64,7 +73,7 @@ impl SupabaseService {
         Self {
             client,
             base_url: base_url.trim_end_matches('/').to_string(),
-            service_role_key: service_role_key.to_string(),
+            service_role_key: clean_key,
         }
     }
 

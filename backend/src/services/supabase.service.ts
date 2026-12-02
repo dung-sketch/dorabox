@@ -4,11 +4,23 @@ const SUPABASE_URL = process.env.SUPABASE_URL && process.env.SUPABASE_URL.starts
   ? process.env.SUPABASE_URL
   : 'https://vcmsmyaupsksbjusnzoy.supabase.co';
 
-const RAW_SERVICE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-const FALLBACK_ANON_KEY = (process.env.SUPABASE_ANON_KEY || '').trim();
+function normalizeKey(raw: string | undefined): string {
+  return (raw || '')
+    .trim()
+    .replace(/^SUPABASE_SERVICE_ROLE_KEY=/i, '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim();
+}
+
+const RAW_SERVICE_KEY = normalizeKey(process.env.SUPABASE_SERVICE_ROLE_KEY);
+const FALLBACK_ANON_KEY = normalizeKey(process.env.SUPABASE_ANON_KEY);
 
 function decodeJwtRole(token: string): string {
-  if (!token || token.split('.').length !== 3) return token ? 'invalid' : 'missing';
+  if (!token) return 'missing';
+  if (token.startsWith('sb_secret_')) return 'service_role';
+  if (token.startsWith('sb_publishable_')) return 'anon';
+  if (token.split('.').length !== 3) return 'invalid';
   try {
     const payloadJson = Buffer.from(token.split('.')[1], 'base64url').toString('utf8');
     const parsed = JSON.parse(payloadJson);
