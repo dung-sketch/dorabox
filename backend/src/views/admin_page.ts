@@ -1298,7 +1298,7 @@ export function renderAdminPage(): string {
       </div>
 
       <div class="sidebar-footer">
-        <div>v3.1.3 <span style="color: var(--success); font-weight: 600;">● Live</span></div>
+        <div>v3.4.5 <span style="color: var(--success); font-weight: 600;">● Live</span></div>
         <div style="font-family: var(--font-mono); font-size: 11px;">Production</div>
       </div>
     </aside>
@@ -1505,11 +1505,11 @@ export function renderAdminPage(): string {
                   </div>
                   <div class="mb-2">
                     <label class="form-label" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Tiêu đề thông báo bảo trì</label>
-                    <input type="text" id="maint-title-input" class="db-input" value="Dorabox đang bảo trì nâng cấp V3.1.3" style="padding: 7px 10px; font-size: 12.5px;">
+                    <input type="text" id="maint-title-input" class="db-input" value="Dorabox đang bảo trì nâng cấp V3.4.5" style="padding: 7px 10px; font-size: 12.5px;">
                   </div>
                   <div class="mb-3">
                     <label class="form-label" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Thông điệp gửi người dùng</label>
-                    <textarea id="maint-msg-input" class="db-input" rows="2" style="padding: 7px 10px; font-size: 12.5px;">Hệ thống đang được nâng cấp định kỳ lên phiên bản V3.1.3 để mang lại trải nghiệm tối ưu nhất. Vui lòng quay lại sau ít phút!</textarea>
+                    <textarea id="maint-msg-input" class="db-input" rows="2" style="padding: 7px 10px; font-size: 12.5px;">Hệ thống đang được nâng cấp định kỳ lên phiên bản V3.4.5 để mang lại trải nghiệm mượt mà và tối ưu nhất. Vui lòng quay lại sau ít phút!</textarea>
                   </div>
                   <button class="btn-db btn-db-primary btn-db-sm w-100" onclick="saveMaintenanceSettings()">
                     <i class="fas fa-save me-1"></i> Áp Dụng Thiết Lập Bảo Trì
@@ -1917,7 +1917,7 @@ export function renderAdminPage(): string {
                 <form id="form-broadcast" onsubmit="event.preventDefault(); sendBroadcast();">
                   <div class="mb-3">
                     <label class="form-label" style="font-size: 13px; font-weight: 600;">Tiêu Đề Thông Báo *</label>
-                    <input type="text" id="bc-title" class="db-input" placeholder="Ví dụ: Cập nhật Dorabox v3.1.3 đã sẵn sàng!" style="padding-left: 12px;" required oninput="updateBroadcastPreview()">
+                    <input type="text" id="bc-title" class="db-input" placeholder="Ví dụ: Cập nhật Dorabox v3.4.5 đã sẵn sàng!" style="padding-left: 12px;" required oninput="updateBroadcastPreview()">
                   </div>
 
                   <div class="mb-3">
@@ -4519,7 +4519,7 @@ export function renderAdminPage(): string {
             '<div style="background: rgba(56,189,248,0.08); border: 1px dashed rgba(56,189,248,0.45); border-radius: 12px; padding: 12px; margin-bottom: 12px;">' +
               '<label style="font-weight: 700; display: block; margin-bottom: 6px; color: #38bdf8;"><i class="fas fa-cloud-upload-alt me-1"></i> Cách 1: Tải file nhạc từ máy lên CDN</label>' +
               '<input type="file" id="swal-music-file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" style="width: 100%; font-size: 12.5px; color: var(--text-primary);">' +
-              '<div id="swal-music-upload-status" style="margin-top: 6px; font-size: 12px; color: var(--text-muted);">Chọn file .mp3, .m4a, .wav... sẽ tự động tải lên Cloudflare R2</div>' +
+              '<div id="swal-music-upload-status" style="margin-top: 6px; font-size: 12px; color: var(--text-muted);">Chọn file .mp3, .m4a, .wav... (tối đa 50MB) sẽ tự động tải lên máy chủ lưu trữ</div>' +
             '</div>' +
             '<label style="font-weight: 600; display: block; margin-bottom: 4px;">Tên bài hát *</label>' +
             '<input id="swal-music-title" class="swal2-input" placeholder="VD: Giai Điệu Dorabox" style="width: 100%; margin: 0 0 10px 0;">' +
@@ -4567,13 +4567,16 @@ export function renderAdminPage(): string {
               window._musicUploadingNow = true;
               if (statusEl) {
                 statusEl.style.color = '#38bdf8';
-                statusEl.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Đang tải "' + cleanName + '" (' + (file.size / (1024 * 1024)).toFixed(2) + ' MB) lên R2 CDN...';
+                statusEl.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Đang tải "' + cleanName + '" (' + (file.size / (1024 * 1024)).toFixed(2) + ' MB) lên máy chủ âm nhạc...';
               }
 
               try {
+                if (file.size > 50 * 1024 * 1024) {
+                  throw new Error('Dung lượng file vượt quá giới hạn 50MB');
+                }
                 let publicUrl = '';
-                if (file.size <= 4 * 1024 * 1024) {
-                  // Dưới 4MB: upload thẳng qua API Admin (không bao giờ vướng CORS R2 trên trình duyệt)
+                if (file.size <= 4.1 * 1024 * 1024) {
+                  // Dưới ~4.1MB: upload trực tiếp qua API Admin (không vướng CORS R2 trên trình duyệt)
                   const upRes = await fetch('/api/admin/music/upload', {
                     method: 'POST',
                     headers: {
@@ -4590,34 +4593,64 @@ export function renderAdminPage(): string {
                   }
                   publicUrl = upData.publicUrl;
                 } else {
-                  // Trên 4MB: xin Presigned URL qua Admin API rồi PUT trực tiếp lên R2
-                  const preRes = await fetch('/api/admin/music/presigned-url', {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      'Authorization': 'Bearer ' + adminToken
-                    },
-                    body: JSON.stringify({ contentType: mimeType, fileExt: ext })
-                  });
-                  const preData = await preRes.json();
-                  if (!preRes.ok || !preData.success || !preData.data) {
-                    throw new Error(preData.error || 'Không tạo được Presigned URL');
+                  // Trên 4.1MB: ưu tiên Admin R2 Presigned URL, tự động dự phòng qua Supabase Storage nếu R2 chưa mở CORS PUT
+                  let uploadedViaR2 = false;
+                  try {
+                    const preRes = await fetch('/api/admin/upload/presigned-url', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + adminToken
+                      },
+                      body: JSON.stringify({ userId: 'system', folder: 'music', contentType: mimeType, fileExt: ext })
+                    });
+                    const preData = await preRes.json();
+                    if (preRes.ok && preData.success && preData.data && preData.data.uploadUrl) {
+                      const putRes = await fetch(preData.data.uploadUrl, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': mimeType },
+                        body: file
+                      });
+                      if (putRes.ok) {
+                        publicUrl = preData.data.publicUrl;
+                        uploadedViaR2 = true;
+                      }
+                    }
+                  } catch (_) {}
+
+                  if (!uploadedViaR2) {
+                    const sigRes = await fetch('/api/admin/music/signed-upload', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + adminToken
+                      },
+                      body: JSON.stringify({ fileExt: ext, contentType: mimeType })
+                    });
+                    const sigData = await sigRes.json();
+                    if (!sigRes.ok || !sigData.success || !sigData.signedUrl) {
+                      throw new Error(sigData.error || 'Không tạo được liên kết tải nhạc dung lượng lớn');
+                    }
+                    const putFallback = await fetch(sigData.signedUrl, {
+                      method: 'PUT',
+                      headers: {
+                        'Content-Type': mimeType,
+                        'x-upsert': 'true'
+                      },
+                      body: file
+                    });
+                    if (!putFallback.ok) {
+                      const errText = await putFallback.text().catch(() => '');
+                      throw new Error('Không thể tải file lên kho lưu trữ (mã ' + putFallback.status + ')' + (errText ? ': ' + errText.slice(0, 120) : ''));
+                    }
+                    publicUrl = sigData.publicUrl;
                   }
-                  const putRes = await fetch(preData.data.uploadUrl, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': mimeType },
-                    body: file
-                  });
-                  if (!putRes.ok) {
-                    throw new Error('R2 trả về mã ' + putRes.status);
-                  }
-                  publicUrl = preData.data.publicUrl;
                 }
 
                 if (urlEl) urlEl.value = publicUrl;
                 if (statusEl) {
                   statusEl.style.color = '#10b981';
-                  statusEl.innerHTML = '<i class="fas fa-check-circle me-1"></i> Đã tải xong lên R2 CDN! Kiểm tra lại tên bài hát rồi bấm <strong>Thêm Vào Kho</strong>.';
+                  statusEl.innerHTML = '<i class="fas fa-check-circle me-1"></i> Đã tải nhạc lên xong! Kiểm tra lại tên bài hát rồi bấm <strong>Thêm Vào Kho</strong>.';
                 }
               } catch (err) {
                 if (statusEl) {

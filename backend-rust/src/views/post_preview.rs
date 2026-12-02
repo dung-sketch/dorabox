@@ -2,7 +2,7 @@ use super::escape_html;
 use crate::services::supabase::Post;
 
 pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: bool) -> String {
-    let apk_url = "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.3.apk";
+    let apk_url = "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.5.apk";
 
     let post = match post_opt {
         Some(p) => p,

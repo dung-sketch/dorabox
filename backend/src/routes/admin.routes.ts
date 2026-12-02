@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 import { supabaseAdmin, isServiceRoleConfigured, supabaseKeyRole, formatSupabaseAdminError } from '../services/supabase.service.js';
 import { sendFcmHttpV1Message, getFirebaseProjectId } from '../services/firebase.service.js';
-import { deleteFilesFromR2, generateUploadUrl, uploadBufferToR2 } from '../services/r2.service.js';
+import { deleteFilesFromR2, uploadBufferToR2, generateUploadUrl } from '../services/r2.service.js';
 
 const router = Router();
 
@@ -119,7 +119,7 @@ const auditLogsBuffer: SecurityAuditLog[] = [
     eventType: 'admin_login',
     severity: 'info',
     actor: 'system',
-    details: 'Hệ thống bảo vệ Dorabox Security Shield v3.1.3 sẵn sàng.'
+    details: 'Hệ thống bảo vệ Dorabox Security Shield v3.4.5 sẵn sàng.'
   }
 ];
 
@@ -2143,7 +2143,7 @@ router.get('/music', async (req, res) => {
 
 router.post(
   '/music/upload',
-  express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '4500kb' }),
+  express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '4400kb' }),
   async (req: Request, res: Response) => {
     try {
       const bodyBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
@@ -2175,16 +2175,59 @@ router.post(
   }
 );
 
-router.post('/music/presigned-url', async (req, res) => {
+router.post('/upload/presigned-url', async (req: Request, res: Response) => {
   try {
+    const userId = String(req.body?.userId || 'system').trim() || 'system';
+    const folderRaw = String(req.body?.folder || 'music').trim();
     const contentType = String(req.body?.contentType || 'audio/mpeg').trim() || 'audio/mpeg';
-    const fileExt = String(req.body?.fileExt || 'mp3')
+    const fileExt = req.body?.fileExt ? String(req.body.fileExt).trim() : undefined;
+
+    const allowedFolders = ['avatars', 'chat', 'covers', 'audio', 'music'] as const;
+    const safeFolder = allowedFolders.includes(folderRaw as any)
+      ? (folderRaw as typeof allowedFolders[number])
+      : 'posts';
+
+    const result = await generateUploadUrl(userId, safeFolder, contentType, fileExt);
+    return res.json({
+      success: true,
+      data: result,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Không tạo được Presigned URL' });
+  }
+});
+
+router.post('/music/signed-upload', async (req: Request, res: Response) => {
+  try {
+    if (!isServiceRoleConfigured) {
+      return res.status(500).json({ error: 'Chưa cấu hình SUPABASE_SERVICE_ROLE_KEY.' });
+    }
+
+    const rawExt = String(req.body?.fileExt || 'mp3')
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '') || 'mp3';
-    const result = await generateUploadUrl('system', 'music', contentType, fileExt);
-    return res.json({ success: true, data: result });
+    const objectPath = `tracks/admin_${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${rawExt}`;
+
+    const { data, error } = await supabaseAdmin.storage
+      .from('music')
+      .createSignedUploadUrl(objectPath);
+
+    if (error || !data?.signedUrl) {
+      return res.status(500).json({
+        error: formatSupabaseAdminError(error || new Error('Signed URL rỗng'), 'Không tạo được liên kết tải nhạc'),
+      });
+    }
+
+    const { data: pubData } = supabaseAdmin.storage.from('music').getPublicUrl(objectPath);
+    return res.json({
+      success: true,
+      signedUrl: data.signedUrl,
+      token: data.token,
+      path: objectPath,
+      publicUrl: pubData.publicUrl,
+    });
   } catch (err: any) {
-    return res.status(500).json({ error: err?.message || 'Không tạo được liên kết tải lên' });
+    return res.status(500).json({ error: err?.message || 'Lỗi tạo liên kết tải nhạc dự phòng' });
   }
 });
 
@@ -2234,7 +2277,13 @@ router.delete('/music/:id', async (req, res) => {
     if (error) throw error;
 
     if (track?.audio_url) {
-      await deleteFilesFromR2([track.audio_url]).catch(() => {});
+      const sbMatch = String(track.audio_url).match(/\/storage\/v1\/object\/public\/music\/([^?#]+)/i);
+      if (sbMatch && sbMatch[1]) {
+        const storagePath = decodeURIComponent(sbMatch[1]);
+        await supabaseAdmin.storage.from('music').remove([storagePath]).catch(() => {});
+      } else {
+        await deleteFilesFromR2([track.audio_url]).catch(() => {});
+      }
     }
 
     logSecurityEvent('music_admin', `Đã xóa bài hát "${track?.title || id}" khỏi Kho nhạc`, 'warning');
@@ -2405,7 +2454,7 @@ export interface MaintenanceConfig {
 export let maintenanceConfigState: MaintenanceConfig = {
   enabled: false,
   title: 'Dorabox đang bảo trì hệ thống',
-  message: 'Hệ thống đang được nâng cấp lên phiên bản V3.1.3 để mang lại trải nghiệm tối ưu nhất. Vui lòng quay lại sau ít phút!',
+  message: 'Hệ thống đang được nâng cấp lên phiên bản V3.4.5 để mang lại trải nghiệm mượt mà và tối ưu nhất. Vui lòng quay lại sau ít phút!',
   estimated_end: null,
   updated_at: new Date().toISOString(),
 };
