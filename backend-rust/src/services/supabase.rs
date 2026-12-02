@@ -1,7 +1,7 @@
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 #[derive(Clone)]
 pub struct SupabaseService {
@@ -130,15 +130,13 @@ impl SupabaseService {
             None => return Ok(None),
         };
 
-        // Query Supabase Admin Auth user by id
+        // Query Supabase Admin Auth user by id (dùng Bearer khi là JWT legacy; apikey default khi là sb_secret_...)
         let auth_url = format!("{}/auth/v1/admin/users/{}", self.base_url, user_id);
-        let auth_res = self
-            .client
-            .get(&auth_url)
-            .header("Authorization", format!("Bearer {}", self.service_role_key))
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
+        let mut auth_req = self.client.get(&auth_url);
+        if !self.service_role_key.starts_with("sb_secret_") {
+            auth_req = auth_req.header("Authorization", format!("Bearer {}", self.service_role_key));
+        }
+        let auth_res = auth_req.send().await.map_err(|e| e.to_string())?;
 
         if !auth_res.status().is_success() {
             return Ok(None);
@@ -235,5 +233,62 @@ impl SupabaseService {
             return Err("Failed to delete comment from Supabase".to_string());
         }
         Ok(())
+    }
+
+    /// Reads JSON config value from public.system_config
+    pub async fn get_system_config(&self, key: &str) -> Option<Value> {
+        let url = format!("{}/rest/v1/system_config?key=eq.{}&select=value", self.base_url, key);
+        if let Ok(r) = self.client.get(&url).send().await {
+            if r.status().is_success() {
+                if let Ok(rows) = r.json::<Vec<Value>>().await {
+                    return rows.into_iter().next().and_then(|row| row.get("value").cloned());
+                }
+            }
+        }
+        None
+    }
+
+    /// Lists system + optional user-uploaded music tracks
+    pub async fn list_music_tracks(&self, user_id: Option<&str>, q: Option<&str>) -> Result<Vec<Value>, String> {
+        let mut url = format!(
+            "{}/rest/v1/music_tracks?select=id,title,artist,audio_url,duration_seconds,file_size,uploaded_by,is_system,play_count,created_at&order=is_system.desc,play_count.desc,created_at.desc&limit=100",
+            self.base_url
+        );
+        if let Some(uid) = user_id {
+            url.push_str(&format!("&or=(is_system.eq.true,uploaded_by.eq.{})", uid));
+        } else {
+            url.push_str("&is_system=eq.true");
+        }
+        if let Some(search) = q {
+            let trimmed = search.trim();
+            if !trimmed.is_empty() {
+                url.push_str(&format!("&or=(title.ilike.*{}*,artist.ilike.*{}*)", trimmed, trimmed));
+            }
+        }
+
+        let res = self.client.get(&url).send().await.map_err(|e| e.to_string())?;
+        if !res.status().is_success() {
+            return Ok(Vec::new());
+        }
+        res.json::<Vec<Value>>().await.map_err(|e| e.to_string())
+    }
+
+    /// Inserts a music track uploaded by an authenticated user
+    pub async fn insert_music_track(&self, payload: &Value) -> Result<Value, String> {
+        let url = format!("{}/rest/v1/music_tracks", self.base_url);
+        let res = self
+            .client
+            .post(&url)
+            .header("Prefer", "return=representation")
+            .json(payload)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !res.status().is_success() {
+            let txt = res.text().await.unwrap_or_default();
+            return Err(format!("Failed to insert music track: {}", txt));
+        }
+        let rows: Vec<Value> = res.json().await.unwrap_or_default();
+        Ok(rows.into_iter().next().unwrap_or_else(|| json!({})))
     }
 }

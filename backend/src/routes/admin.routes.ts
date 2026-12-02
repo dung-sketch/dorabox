@@ -2,11 +2,53 @@ import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 dotenv.config();
-import { supabaseAdmin } from '../services/supabase.service.js';
+import { supabaseAdmin, isServiceRoleConfigured, supabaseKeyRole, formatSupabaseAdminError } from '../services/supabase.service.js';
 import { sendFcmHttpV1Message, getFirebaseProjectId } from '../services/firebase.service.js';
 import { deleteFilesFromR2 } from '../services/r2.service.js';
 
 const router = Router();
+
+// Cache cấu hình ngắn hạn (5s) đồng bộ qua Supabase system_config để không lệch giữa Serverless instances
+const configCache = new Map<string, { value: any; fetchedAt: number }>();
+const CONFIG_TTL_MS = 5000;
+
+export async function getSystemConfig<T>(key: string, fallback: T): Promise<T> {
+  const cached = configCache.get(key);
+  if (cached && Date.now() - cached.fetchedAt < CONFIG_TTL_MS) {
+    return cached.value as T;
+  }
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('system_config')
+      .select('value')
+      .eq('key', key)
+      .maybeSingle();
+    if (!error && data?.value !== undefined && data?.value !== null) {
+      configCache.set(key, { value: data.value, fetchedAt: Date.now() });
+      return data.value as T;
+    }
+  } catch (_) {}
+  return fallback;
+}
+
+export async function setSystemConfig<T>(key: string, value: T): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { error } = await supabaseAdmin
+      .from('system_config')
+      .upsert({
+        key,
+        value: value as any,
+        updated_at: new Date().toISOString(),
+      });
+    if (error) {
+      return { success: false, error: formatSupabaseAdminError(error, 'Không thể lưu cấu hình hệ thống') };
+    }
+    configCache.set(key, { value, fetchedAt: Date.now() });
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: formatSupabaseAdminError(err, 'Lỗi lưu system_config') };
+  }
+}
 
 // Khóa bảo mật Admin - được nạp động từ biến môi trường
 function getAdminSecret(): string {
@@ -44,11 +86,26 @@ function generateAdminToken(): string {
     .digest('hex');
 }
 
+export type SecurityEventType =
+  | 'admin_login'
+  | 'role_change'
+  | 'user_ban'
+  | 'user_unban'
+  | 'verify_toggle'
+  | 'spam_clean'
+  | 'broadcast'
+  | 'rate_limit'
+  | 'account_wiped'
+  | 'group_deleted'
+  | 'profile_lock'
+  | 'screen_capture'
+  | 'music_admin';
+
 // Cấu trúc Nhật ký Bảo mật & Audit Log hệ thống
 export interface SecurityAuditLog {
   id: string;
   timestamp: string;
-  eventType: 'admin_login' | 'role_change' | 'user_ban' | 'user_unban' | 'verify_toggle' | 'spam_clean' | 'broadcast' | 'rate_limit' | 'account_wiped' | 'group_deleted';
+  eventType: SecurityEventType;
   severity: 'info' | 'warning' | 'alert';
   actor: string;
   details: string;
@@ -62,7 +119,7 @@ const auditLogsBuffer: SecurityAuditLog[] = [
     eventType: 'admin_login',
     severity: 'info',
     actor: 'system',
-    details: 'Hệ thống bảo vệ Dorabox Security Shield 2026 khởi động thành công (Zero-Trust Key Protection).'
+    details: 'Hệ thống bảo vệ Dorabox Security Shield v3.1.2 sẵn sàng.'
   }
 ];
 
@@ -86,6 +143,15 @@ export function logSecurityEvent(
   if (auditLogsBuffer.length > 200) {
     auditLogsBuffer.pop();
   }
+  // Ghi bền vững vào bảng admin_audit_logs (bất đồng bộ an toàn)
+  Promise.resolve(
+    supabaseAdmin.from('admin_audit_logs').insert({
+      type: eventType,
+      detail: ip ? `${details} [IP: ${ip}]` : details,
+      severity,
+      actor,
+    })
+  ).catch(() => {});
 }
 
 /**
@@ -234,6 +300,20 @@ router.use(requireAdminAuth);
 
 router.get('/metrics', async (req, res) => {
   try {
+    // 1. Ưu tiên RPC đơn truy vấn SQL tốc độ cao
+    const { data: rpcMetrics, error: rpcErr } = await supabaseAdmin.rpc('admin_get_dashboard_metrics');
+    if (!rpcErr && rpcMetrics && typeof rpcMetrics === 'object') {
+      return res.json({
+        success: true,
+        metrics: rpcMetrics,
+        serviceRole: {
+          configured: isServiceRoleConfigured,
+          role: supabaseKeyRole,
+        },
+      });
+    }
+
+    // 2. Fallback song song nếu migration 32 chưa chạy
     const [
       usersRes,
       verifiedRes,
@@ -261,9 +341,10 @@ router.get('/metrics', async (req, res) => {
 
     const pendingReportRows = (pendingReportsRes.data || []) as any[];
     pendingReportRows.forEach(r => {
+      const reasonStr = String(r.reason || '');
       const isReq = r.target_type === 'user' && (
         r.reporter_id === r.target_id ||
-        (r.reason && (r.reason.includes('yêu cầu') || r.reason.includes('xét duyệt') || r.reason.includes('Tích') || r.reason.includes('tích')))
+        /(yêu cầu|xét duyệt|tích|chụp|màn hình)/i.test(reasonStr)
       );
       if (isReq) {
         pendingBadgeRequestsCount++;
@@ -289,10 +370,14 @@ router.get('/metrics', async (req, res) => {
         pendingBadgeRequests: pendingBadgeRequestsCount,
         pendingRequests: totalPendingRequests,
         totalGroups: groupsRes.count || 0,
-      }
+      },
+      serviceRole: {
+        configured: isServiceRoleConfigured,
+        role: supabaseKeyRole,
+      },
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể tải thống kê') });
   }
 });
 
@@ -303,32 +388,51 @@ router.get('/metrics', async (req, res) => {
 router.get('/users', async (req, res) => {
   try {
     const { q, filter } = req.query;
-    let query = supabaseAdmin
-      .from('profiles')
-      .select('id, username, display_name, avatar_url, bio, is_verified, is_vip, is_oa, account_type, is_banned, ban_type, banned_until, ban_reason, is_hidden, verification_badge, role, created_at, oa_category, oa_status, oa_info_edited_count, oa_pending_status, oa_pending_update, oa_always_public')
-      .order('created_at', { ascending: false });
+    const baseCols = 'id, username, display_name, avatar_url, bio, is_verified, is_vip, is_oa, account_type, is_banned, ban_type, banned_until, ban_reason, is_hidden, verification_badge, role, created_at, oa_category, oa_status, oa_info_edited_count, oa_pending_status, oa_pending_update, oa_always_public';
+    const extendedCols = `${baseCols}, is_profile_locked, profile_locked_at, allow_screen_capture, secure_screen_protection`;
 
-    if (q && typeof q === 'string' && q.trim()) {
-      const term = q.trim();
-      query = query.or(`username.ilike.%${term}%,display_name.ilike.%${term}%`);
+    const buildQuery = (cols: string) => {
+      let query = supabaseAdmin
+        .from('profiles')
+        .select(cols)
+        .order('created_at', { ascending: false });
+
+      if (q && typeof q === 'string' && q.trim()) {
+        const term = q.trim();
+        query = query.or(`username.ilike.%${term}%,display_name.ilike.%${term}%`);
+      }
+
+      if (filter === 'verified') {
+        query = query.eq('is_verified', true);
+      } else if (filter === 'oa' || filter === 'vip') {
+        query = query.or('is_oa.eq.true,is_vip.eq.true,account_type.eq.oa');
+      } else if (filter === 'banned') {
+        query = query.eq('is_banned', true);
+      } else if (filter === 'hidden') {
+        query = query.eq('is_hidden', true);
+      } else if (filter === 'locked') {
+        query = query.eq('is_profile_locked', true);
+      } else if (filter === 'capture_allowed') {
+        query = query.eq('allow_screen_capture', true);
+      } else if (filter === 'admin') {
+        query = query.or('role.eq.admin,role.eq.moderator');
+      }
+      return query.limit(150);
+    };
+
+    let { data, error } = await buildQuery(extendedCols);
+    // Fallback an toàn nếu cột v3.1.2 chưa tạo
+    if (error && /column .* does not exist/i.test(error.message || '')) {
+      const retry = await buildQuery(baseCols);
+      data = retry.data;
+      error = retry.error;
     }
 
-    if (filter === 'verified') {
-      query = query.eq('is_verified', true);
-    } else if (filter === 'oa' || filter === 'vip') {
-      query = query.or('is_oa.eq.true,is_vip.eq.true,account_type.eq.oa');
-    } else if (filter === 'banned') {
-      query = query.eq('is_banned', true);
-    } else if (filter === 'admin') {
-      query = query.or('role.eq.admin,role.eq.moderator');
-    }
-
-    const { data, error } = await query.limit(100);
     if (error) throw error;
 
     return res.json({ success: true, users: data || [] });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể tải danh sách người dùng') });
   }
 });
 
@@ -336,16 +440,34 @@ router.get('/users', async (req, res) => {
 router.post('/users/:id/toggle-verify', async (req, res) => {
   try {
     const { id } = req.params;
-    const { isVerified } = req.body;
+    const isVerified = Boolean(req.body?.isVerified);
 
-    const { data, error } = await supabaseAdmin
-      .from('profiles')
-      .update({ is_verified: Boolean(isVerified) })
-      .eq('id', id)
-      .select()
-      .single();
+    let userResult: any = null;
+    const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('admin_set_user_badge', {
+      p_user_id: id,
+      p_badge: isVerified ? 'blue' : 'none',
+      p_is_verified: isVerified,
+      p_is_oa: false,
+    });
 
-    if (error) throw error;
+    if (!rpcErr && rpcData) {
+      userResult = rpcData;
+    } else {
+      const { data, error } = await supabaseAdmin
+        .from('profiles')
+        .update({
+          is_verified: isVerified,
+          verification_badge: isVerified ? 'blue' : 'none',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id)
+        .select()
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: 'Không tìm thấy tài khoản người dùng.' });
+      userResult = data;
+    }
 
     logSecurityEvent(
       'verify_toggle',
@@ -353,9 +475,9 @@ router.post('/users/:id/toggle-verify', async (req, res) => {
       'info'
     );
 
-    return res.json({ success: true, user: data, message: isVerified ? 'Đã cấp tích xanh ✓' : 'Đã gỡ tích xanh' });
+    return res.json({ success: true, user: userResult, message: isVerified ? 'Đã cấp tích xanh ✓' : 'Đã gỡ tích xanh' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Lỗi cập nhật Tích Xanh') });
   }
 });
 
@@ -519,12 +641,12 @@ router.post('/users/:id/set-badge', async (req, res) => {
 router.post('/users/:id/toggle-hide', async (req, res) => {
   try {
     const { id } = req.params;
-    const { isHidden } = req.body;
+    const hidden = Boolean(req.body?.isHidden);
 
     let userResult: any = null;
     const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('admin_set_user_hidden', {
       p_user_id: id,
-      p_is_hidden: Boolean(isHidden),
+      p_is_hidden: hidden,
     });
 
     if (!rpcErr && rpcData) {
@@ -532,28 +654,135 @@ router.post('/users/:id/toggle-hide', async (req, res) => {
     } else {
       const { data, error } = await supabaseAdmin
         .from('profiles')
-        .update({ is_hidden: Boolean(isHidden) })
+        .update({ is_hidden: hidden, updated_at: new Date().toISOString() })
         .eq('id', id)
         .select()
-        .single();
+        .maybeSingle();
+
       if (error) throw error;
+      if (!data) {
+        const msg = rpcErr
+          ? formatSupabaseAdminError(rpcErr, 'Không tìm thấy hoặc không thể cập nhật trạng thái ẩn')
+          : 'Không tìm thấy tài khoản người dùng.';
+        return res.status(rpcErr ? 500 : 404).json({ error: msg });
+      }
       userResult = data;
     }
 
     logSecurityEvent(
       'role_change',
-      `${isHidden ? 'ẨN TOÀN BỘ' : 'HIỂN THỊ LẠI'} tài khoản khỏi hệ thống & tìm kiếm (UID: ${id.substring(0, 8)}...)`,
-      isHidden ? 'warning' : 'info'
+      `${hidden ? 'ẨN TOÀN BỘ' : 'HIỂN THỊ LẠI'} tài khoản khỏi hệ thống & tìm kiếm (UID: ${id.substring(0, 8)}...)`,
+      hidden ? 'warning' : 'info'
     );
 
     return res.json({
       success: true,
       user: userResult,
-      message: isHidden ? 'Đã ẩn tài khoản khỏi hệ thống & tìm kiếm.' : 'Đã khôi phục hiển thị tài khoản.',
+      message: hidden ? 'Đã ẩn tài khoản khỏi hệ thống & tìm kiếm.' : 'Đã khôi phục hiển thị tài khoản.',
     });
   } catch (err: any) {
     console.error('Final error in toggle-hide:', err);
-    return res.status(500).json({ error: err.message || 'Đã có lỗi xảy ra khi cập nhật trạng thái ẩn tài khoản.' });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Đã có lỗi xảy ra khi cập nhật trạng thái ẩn tài khoản.') });
+  }
+});
+
+// Cấp / Thu hồi quyền Chụp & Quay màn hình (allow_screen_capture)
+router.post('/users/:id/toggle-screen-capture', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const allowed = Boolean(req.body?.allowScreenCapture);
+
+    let userResult: any = null;
+    const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('admin_set_screen_capture', {
+      p_user_id: id,
+      p_allowed: allowed,
+    });
+
+    if (!rpcErr && rpcData) {
+      userResult = rpcData;
+    } else {
+      const { data, error } = await supabaseAdmin
+        .from('profiles')
+        .update({
+          allow_screen_capture: allowed,
+          secure_screen_protection: !allowed,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id)
+        .select()
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) {
+        return res.status(rpcErr ? 500 : 404).json({
+          error: rpcErr ? formatSupabaseAdminError(rpcErr, 'Lỗi cập nhật quyền chụp màn hình') : 'Không tìm thấy người dùng.',
+        });
+      }
+      userResult = data;
+    }
+
+    logSecurityEvent(
+      'screen_capture',
+      `${allowed ? 'CẤP PHÉP' : 'THU HỒI'} quyền chụp & quay màn hình (UID: ${id.substring(0, 8)}...)`,
+      allowed ? 'warning' : 'info'
+    );
+
+    return res.json({
+      success: true,
+      user: userResult,
+      message: allowed
+        ? '🔓 Đã cấp phép tài khoản chụp và quay màn hình.'
+        : '🔒 Đã thu hồi quyền chụp và quay màn hình (bắt buộc FLAG_SECURE).',
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Lỗi cập nhật quyền chụp màn hình.') });
+  }
+});
+
+// Khóa / Mở khóa trang cá nhân từ Admin
+router.post('/users/:id/toggle-profile-lock', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const locked = Boolean(req.body?.isProfileLocked);
+
+    let userResult: any = null;
+    const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('admin_set_user_profile_locked', {
+      p_user_id: id,
+      p_is_locked: locked,
+    });
+
+    if (!rpcErr && rpcData) {
+      userResult = rpcData;
+    } else {
+      const { data, error } = await supabaseAdmin
+        .from('profiles')
+        .update({
+          is_profile_locked: locked,
+          profile_locked_at: locked ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id)
+        .select()
+        .maybeSingle();
+
+      if (error) throw error;
+      if (!data) return res.status(404).json({ error: 'Không tìm thấy người dùng.' });
+      userResult = data;
+    }
+
+    logSecurityEvent(
+      'profile_lock',
+      `${locked ? 'KHÓA' : 'MỞ KHÓA'} trang cá nhân (UID: ${id.substring(0, 8)}...)`,
+      'info'
+    );
+
+    return res.json({
+      success: true,
+      user: userResult,
+      message: locked ? '🔒 Đã bật Khóa trang cá nhân.' : '🔓 Đã mở khóa trang cá nhân.',
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Lỗi cập nhật khóa trang cá nhân.') });
   }
 });
 
@@ -633,7 +862,7 @@ export async function wipeUserAccountCompletely(userId: string): Promise<{ succe
   try {
     console.log(`🧹 [Account Wipe] Bắt đầu xóa sạch toàn bộ dữ liệu người dùng: ${userId}`);
 
-    // Lấy thông tin profile (FCM token, avatar, cover) trước khi xóa
+    // 1. Lấy thông tin profile (FCM token, avatar, cover) trước khi xóa
     let prof: any = null;
     try {
       const { data } = await supabaseAdmin.from('profiles').select('fcm_token, avatar_url, cover_url').eq('id', userId).maybeSingle();
@@ -651,56 +880,91 @@ export async function wipeUserAccountCompletely(userId: string): Promise<{ succe
       }
     } catch (_) {}
 
-    // Thu thập toàn bộ tệp media của tài khoản trên R2 (ảnh đại diện, ảnh bìa, toàn bộ ảnh/video/nhạc bài viết) để giải phóng triệt để dung lượng
+    // 2. Thu thập và xóa toàn bộ media của tài khoản trên R2 (avatar, cover, bài viết, nhạc cá nhân)
     try {
-      const { data: userPosts } = await supabaseAdmin
-        .from('posts')
-        .select('media_urls')
-        .eq('author_id', userId);
+      const [postsRes, musicRes] = await Promise.all([
+        supabaseAdmin.from('posts').select('media_urls').eq('author_id', userId),
+        supabaseAdmin.from('music_tracks').select('audio_url').eq('uploaded_by', userId).eq('is_system', false),
+      ]);
 
       const allMediaToDelete: string[] = [];
       if (prof?.avatar_url) allMediaToDelete.push(prof.avatar_url);
       if (prof?.cover_url) allMediaToDelete.push(prof.cover_url);
-      if (userPosts && Array.isArray(userPosts)) {
-        for (const p of userPosts) {
-          if (p.media_urls && Array.isArray(p.media_urls)) {
-            allMediaToDelete.push(...p.media_urls);
-          }
+      for (const p of (postsRes.data || []) as any[]) {
+        if (Array.isArray(p.media_urls)) {
+          allMediaToDelete.push(...p.media_urls);
         }
       }
+      for (const m of (musicRes.data || []) as any[]) {
+        if (m.audio_url) allMediaToDelete.push(m.audio_url);
+      }
+
       if (allMediaToDelete.length > 0) {
-        deleteFilesFromR2(allMediaToDelete).catch((e) =>
+        await deleteFilesFromR2(allMediaToDelete).catch((e) =>
           console.error(`Lỗi dọn R2 khi xóa tài khoản ${userId}:`, e)
         );
       }
     } catch (_) {}
 
-    // Chạy song song tất cả các tác vụ dọn dẹp dữ liệu phụ thuộc để phản hồi nhanh chóng, không gây delay
-    const deleteTasks = [
-      Promise.resolve(supabaseAdmin.from('post_reactions').delete().eq('user_id', userId)),
-      Promise.resolve(supabaseAdmin.from('comments').delete().eq('user_id', userId)),
-      Promise.resolve(supabaseAdmin.from('posts').delete().eq('author_id', userId)),
-      Promise.resolve(supabaseAdmin.from('messages').delete().eq('sender_id', userId)),
-      Promise.resolve(supabaseAdmin.from('conversations').delete().or(`user_a.eq.${userId},user_b.eq.${userId}`)),
-      Promise.resolve(supabaseAdmin.from('notifications').delete().or(`recipient_id.eq.${userId},actor_id.eq.${userId}`)),
-      Promise.resolve(supabaseAdmin.from('reports').delete().or(`reporter_id.eq.${userId},target_id.eq.${userId}`)),
-      Promise.resolve(supabaseAdmin.from('user_blocks').delete().or(`blocker_id.eq.${userId},blocked_id.eq.${userId}`)),
-    ];
+    // 3. Xóa sạch toàn bộ dữ liệu bảng phụ thuộc + profiles qua RPC SECURITY DEFINER (tránh lỗi RLS/FK)
+    let profileWiped = false;
+    const { data: wipeRpcData, error: wipeRpcErr } = await supabaseAdmin.rpc('admin_wipe_user_account', {
+      p_user_id: userId,
+    });
 
-    await Promise.allSettled(deleteTasks);
+    if (!wipeRpcErr && wipeRpcData?.success) {
+      profileWiped = true;
+    } else {
+      // Fallback nếu chưa chạy migration 32
+      if (wipeRpcErr) {
+        console.warn('admin_wipe_user_account RPC fallback notice:', wipeRpcErr.message || wipeRpcErr);
+      }
+      await Promise.allSettled([
+        Promise.resolve(supabaseAdmin.from('post_reactions').delete().eq('user_id', userId)),
+        Promise.resolve(supabaseAdmin.from('comment_reactions').delete().eq('user_id', userId)),
+        Promise.resolve(supabaseAdmin.from('comments').delete().eq('user_id', userId)),
+        Promise.resolve(supabaseAdmin.from('posts').delete().eq('author_id', userId)),
+        Promise.resolve(supabaseAdmin.from('messages').delete().eq('sender_id', userId)),
+        Promise.resolve(supabaseAdmin.from('conversations').delete().or(`user_a.eq.${userId},user_b.eq.${userId}`)),
+        Promise.resolve(supabaseAdmin.from('notifications').delete().or(`recipient_id.eq.${userId},actor_id.eq.${userId}`)),
+        Promise.resolve(supabaseAdmin.from('reports').delete().or(`reporter_id.eq.${userId},target_id.eq.${userId}`)),
+        Promise.resolve(supabaseAdmin.from('user_blocks').delete().or(`blocker_id.eq.${userId},blocked_id.eq.${userId}`)),
+        Promise.resolve(supabaseAdmin.from('friendships').delete().or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)),
+        Promise.resolve(supabaseAdmin.from('user_follows').delete().or(`follower_id.eq.${userId},target_id.eq.${userId}`)),
+        Promise.resolve(supabaseAdmin.from('follows').delete().or(`follower_id.eq.${userId},following_id.eq.${userId}`)),
+        Promise.resolve(supabaseAdmin.from('user_notes').delete().eq('user_id', userId)),
+      ]);
 
-    // Xóa hồ sơ trong bảng profiles
-    try {
-      await supabaseAdmin.from('profiles').delete().eq('id', userId);
-    } catch (e: any) {
-      console.warn('profiles delete warning:', e.message);
+      const { error: profDelErr } = await supabaseAdmin.from('profiles').delete().eq('id', userId);
+      if (profDelErr) {
+        return { success: false, error: formatSupabaseAdminError(profDelErr, 'Không thể xóa hồ sơ người dùng khỏi database') };
+      }
+      // Kiểm tra lại xem row profiles còn tồn tại do RLS chặn âm thầm hay không
+      const { data: stillExists } = await supabaseAdmin.from('profiles').select('id').eq('id', userId).maybeSingle();
+      if (stillExists) {
+        return {
+          success: false,
+          error: formatSupabaseAdminError(
+            { message: 'Hồ sơ vẫn tồn tại sau khi DELETE (bị RLS từ chối)' },
+            'RLS chặn quyền xóa'
+          ),
+        };
+      }
+      profileWiped = true;
     }
 
-    // Xóa tài khoản Supabase Auth (auth.users)
-    try {
-      await supabaseAdmin.auth.admin.deleteUser(userId);
-    } catch (authErr: any) {
-      console.warn('Supabase auth deleteUser warning:', authErr.message);
+    // 4. Xóa tài khoản Supabase Auth (auth.users) — KHÔNG nuốt lỗi phân quyền!
+    const { error: authErr } = await supabaseAdmin.auth.admin.deleteUser(userId);
+    if (authErr && !/user not found/i.test(authErr.message || '')) {
+      return {
+        success: false,
+        error: formatSupabaseAdminError(
+          authErr,
+          profileWiped
+            ? 'Đã dọn bảng dữ liệu nhưng không thể xóa tài khoản đăng nhập Auth'
+            : 'Không thể xóa tài khoản Auth'
+        ),
+      };
     }
 
     logSecurityEvent(
@@ -713,7 +977,7 @@ export async function wipeUserAccountCompletely(userId: string): Promise<{ succe
     return { success: true };
   } catch (err: any) {
     console.error('❌ Error in wipeUserAccountCompletely:', err);
-    return { success: false, error: err.message };
+    return { success: false, error: formatSupabaseAdminError(err, 'Lỗi không xác định khi xóa tài khoản') };
   }
 }
 
@@ -849,50 +1113,63 @@ router.post('/posts/:id/toggle-pin', async (req, res) => {
 router.delete('/posts/:id', async (req, res) => {
   try {
     const { id } = req.params;
+    let mediaUrls: string[] = [];
 
-    // 1. Lấy thông tin media_urls trước khi xóa record
-    const { data: postData } = await supabaseAdmin
-      .from('posts')
-      .select('id, media_urls')
-      .eq('id', id)
-      .maybeSingle();
+    const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('admin_delete_post', { p_post_id: id });
+    if (!rpcErr && rpcData) {
+      if (rpcData.not_found) {
+        return res.status(404).json({ error: 'Không tìm thấy bài viết.' });
+      }
+      mediaUrls = Array.isArray(rpcData.media_urls) ? rpcData.media_urls : [];
+    } else {
+      const { data: postData } = await supabaseAdmin
+        .from('posts')
+        .select('id, media_urls')
+        .eq('id', id)
+        .maybeSingle();
 
-    // 2. Xóa bài viết khỏi cơ sở dữ liệu
-    const { error } = await supabaseAdmin
-      .from('posts')
-      .delete()
-      .eq('id', id);
+      const { error } = await supabaseAdmin.from('posts').delete().eq('id', id);
+      if (error) throw error;
+      await supabaseAdmin.from('reports').update({ status: 'reviewed' }).eq('target_id', id);
+      mediaUrls = Array.isArray(postData?.media_urls) ? postData!.media_urls : [];
+    }
 
-    if (error) throw error;
-
-    // 3. Đánh dấu các báo cáo liên quan thành reviewed
-    await supabaseAdmin
-      .from('reports')
-      .update({ status: 'reviewed' })
-      .eq('target_id', id);
-
-    // 4. Xóa vĩnh viễn toàn bộ tệp media trên Cloudflare R2 để giải phóng dung lượng
-    if (postData?.media_urls && Array.isArray(postData.media_urls) && postData.media_urls.length > 0) {
-      deleteFilesFromR2(postData.media_urls).catch((e) =>
+    if (mediaUrls.length > 0) {
+      await deleteFilesFromR2(mediaUrls).catch((e) =>
         console.error(`[Admin] Lỗi dọn R2 cho bài viết ${id}:`, e)
       );
     }
 
     return res.json({ success: true, message: 'Đã xóa bài viết vi phạm và dọn sạch dữ liệu R2 thành công.' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể xóa bài viết') });
   }
 });
 
-// Trạng thái cấu hình Bảng tin hệ thống (In-memory & Fallback)
+// Trạng thái cấu hình Bảng tin hệ thống (đồng bộ qua system_config trên Supabase)
 export const feedConfigState = {
   shuffle_enabled: true,
   updated_at: new Date().toISOString()
 };
 
+export async function getFeedConfigState() {
+  const cfg = await getSystemConfig<{ shuffleEnabled?: boolean; shuffle_enabled?: boolean }>('feed_config', {
+    shuffleEnabled: feedConfigState.shuffle_enabled,
+  });
+  const enabled = typeof cfg.shuffle_enabled === 'boolean'
+    ? cfg.shuffle_enabled
+    : (typeof cfg.shuffleEnabled === 'boolean' ? cfg.shuffleEnabled : feedConfigState.shuffle_enabled);
+  feedConfigState.shuffle_enabled = enabled;
+  return {
+    shuffle_enabled: enabled,
+    updated_at: feedConfigState.updated_at,
+  };
+}
+
 // Lấy cấu hình Bảng tin
 router.get('/feed-config', async (req, res) => {
-  return res.json({ success: true, ...feedConfigState });
+  const state = await getFeedConfigState();
+  return res.json({ success: true, ...state });
 });
 
 // Cập nhật cấu hình Bảng tin (Bật/Tắt xáo trộn thông minh ngẫu nhiên)
@@ -902,6 +1179,7 @@ router.post('/feed-config', async (req, res) => {
     if (typeof shuffle_enabled === 'boolean') {
       feedConfigState.shuffle_enabled = shuffle_enabled;
       feedConfigState.updated_at = new Date().toISOString();
+      await setSystemConfig('feed_config', { shuffleEnabled: shuffle_enabled, shuffle_enabled });
       logSecurityEvent(
         'admin_login',
         `Quản trị viên đã ${shuffle_enabled ? 'BẬT' : 'TẮT'} chế độ xáo trộn bài viết bảng tin ngẫu nhiên.`,
@@ -911,7 +1189,7 @@ router.post('/feed-config', async (req, res) => {
     }
     return res.json({ success: true, ...feedConfigState });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Lỗi cập nhật feed config') });
   }
 });
 
@@ -953,32 +1231,15 @@ router.get('/comments', async (req, res) => {
 router.delete('/comments/:id', async (req, res) => {
   try {
     const { id } = req.params;
-
-    // Giảm comments_count của post tương ứng nếu cần
-    const { data: comment } = await supabaseAdmin
-      .from('comments')
-      .select('post_id')
-      .eq('id', id)
-      .maybeSingle();
-
-    const { error } = await supabaseAdmin
-      .from('comments')
-      .delete()
-      .eq('id', id);
-
-    if (error) throw error;
-
-    if (comment?.post_id) {
-      // Đánh dấu báo cáo liên quan
-      await supabaseAdmin
-        .from('reports')
-        .update({ status: 'reviewed' })
-        .eq('target_id', id);
+    const { error: rpcErr } = await supabaseAdmin.rpc('admin_delete_comment', { p_comment_id: id });
+    if (rpcErr) {
+      const { error } = await supabaseAdmin.from('comments').delete().eq('id', id);
+      if (error) throw error;
+      await supabaseAdmin.from('reports').update({ status: 'reviewed' }).eq('target_id', id);
     }
-
     return res.json({ success: true, message: 'Đã xóa bình luận thành công.' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể xóa bình luận') });
   }
 });
 
@@ -1164,33 +1425,42 @@ router.post(['/reports/:id/action', '/reports/:id/resolve'], async (req, res) =>
 
 router.get('/requests', async (req, res) => {
   try {
-    // 1. Lấy các yêu cầu cấp tích / xét duyệt lại từ bảng reports
+    // 1. Chỉ lấy các yêu cầu CHỜ DUYỆT (status = 'pending') từ bảng reports
     const { data: badgeReports, error: repErr } = await supabaseAdmin
       .from('reports')
-      .select('id, reporter_id, target_type, target_id, reason, status, created_at, profiles:reporter_id(id, display_name, username, avatar_url, bio, is_verified, is_oa, account_type, created_at)')
+      .select('id, reporter_id, target_type, target_id, reason, status, created_at, profiles:reporter_id(id, display_name, username, avatar_url, bio, is_verified, is_oa, verification_badge, account_type, created_at)')
+      .eq('status', 'pending')
       .order('created_at', { ascending: false });
 
     if (repErr) throw repErr;
 
     const badgeRequests = (badgeReports || []).filter(r => {
+      const reasonStr = String(r.reason || '');
       return r.target_type === 'user' && (
         r.reporter_id === r.target_id ||
-        (r.reason && (r.reason.includes('yêu cầu') || r.reason.includes('xét duyệt') || r.reason.includes('Tích') || r.reason.includes('tích')))
+        /(yêu cầu|xét duyệt|tích|chụp|màn hình)/i.test(reasonStr)
       );
     }).map((r: any) => {
+      const reasonStr = String(r.reason || '');
       let request_type = 'verified_badge';
       let title = 'Hồ sơ xin cấp Tích Xanh ✓';
       let badge_type = 'verified';
 
-      if (r.reason && (r.reason.includes('Tích Vàng') || r.reason.includes('OA') || r.reason.includes('oa'))) {
+      if (/(chụp|quay màn hình|screen.?capture)/i.test(reasonStr)) {
+        request_type = 'screen_capture';
+        title = 'Yêu cầu cấp phép Chụp & Quay màn hình 🔓';
+        badge_type = 'screen_capture';
+      } else if (/(tích vàng|official|\boa\b)/i.test(reasonStr)) {
         request_type = 'oa_badge';
         title = 'Hồ sơ xin cấp Tích Vàng OA ⭐';
         badge_type = 'oa';
-      } else if (r.reason && r.reason.includes('đổi tên')) {
+      } else if (/đổi tên/i.test(reasonStr)) {
         request_type = 'reverify_badge';
         title = 'Xét duyệt lại huy hiệu sau khi đổi tên';
         badge_type = 'reverify';
       }
+
+      const applicantProfile = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;
 
       return {
         id: r.id,
@@ -1198,11 +1468,11 @@ router.get('/requests', async (req, res) => {
         request_type,
         badge_type,
         title,
-        applicant: r.profiles || { id: r.reporter_id, display_name: 'Người dùng', username: '' },
+        applicant: applicantProfile || { id: r.reporter_id, display_name: 'Người dùng', username: '' },
         reason: r.reason,
         status: r.status,
         created_at: r.created_at,
-        current_info: r.profiles || {},
+        current_info: applicantProfile || {},
         proposed_changes: null,
       };
     });
@@ -1244,23 +1514,45 @@ router.get('/requests', async (req, res) => {
       };
     });
 
-    // Gom chung và sắp xếp thời gian mới nhất lên đầu
     const allRequests = [...badgeRequests, ...oaUpdateRequests].sort((a, b) => {
       return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
     });
 
     return res.json({ success: true, requests: allRequests });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể tải hàng đợi xét duyệt') });
   }
 });
 
-// Phê duyệt yêu cầu (Tích xanh / Tích vàng OA / Cập nhật OA)
+// Phê duyệt yêu cầu (Tích xanh / Tích vàng OA / Cập nhật OA / Quyền chụp màn hình)
 router.post(['/requests/:id/approve', '/oa-requests/:id/approve'], async (req, res) => {
   try {
     const id = String(req.params.id);
 
-    // 1. Kiểm tra đề xuất thay đổi thông tin OA trong profiles
+    // 1. Ưu tiên RPC tập trung
+    const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('admin_review_badge_request', {
+      p_request_id: id,
+      p_action: 'approve',
+      p_reason: null,
+    });
+
+    if (!rpcErr && rpcData) {
+      if (rpcData.not_found) {
+        return res.status(404).json({ error: rpcData.error || 'Không tìm thấy yêu cầu xét duyệt tương ứng.' });
+      }
+      if (rpcData.kind === 'oa_info_update' && rpcData.target_user_id) {
+        await supabaseAdmin.auth.admin.updateUserById(rpcData.target_user_id, {
+          user_metadata: {
+            display_name: rpcData.display_name,
+            username: rpcData.username,
+          }
+        }).catch(() => {});
+      }
+      logSecurityEvent('verify_toggle', rpcData.message || `Phê duyệt yêu cầu ${id}`, 'info');
+      return res.json({ success: true, message: rpcData.message });
+    }
+
+    // 2. Fallback an toàn (kiểm tra lỗi rõ ràng thay vì bỏ qua RLS)
     const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('id, display_name, username, bio, oa_category, oa_status, oa_pending_update, oa_pending_status')
@@ -1275,7 +1567,7 @@ router.post(['/requests/:id/approve', '/oa-requests/:id/approve'], async (req, r
       const newCategory = pending?.oa_category?.trim() || profile.oa_category;
       const newStatus = pending?.oa_status?.trim() || profile.oa_status;
 
-      await supabaseAdmin
+      const { error: oaUpdErr } = await supabaseAdmin
         .from('profiles')
         .update({
           display_name: newDisplayName,
@@ -1289,115 +1581,92 @@ router.post(['/requests/:id/approve', '/oa-requests/:id/approve'], async (req, r
         })
         .eq('id', id);
 
-      try {
-        await supabaseAdmin.auth.admin.updateUserById(id, {
-          user_metadata: {
-            display_name: newDisplayName,
-            username: newUsername,
-          }
-        });
-      } catch (_) {}
+      if (oaUpdErr) throw oaUpdErr;
 
-      try {
-        await supabaseAdmin.from('notifications').insert({
-          recipient_id: id,
-          actor_id: id,
-          type: 'system',
-          content: `🎉 Chúc mừng! Đề xuất thay đổi thông tin Official Account "${newDisplayName}" đã được phê duyệt!`,
-        });
-      } catch (_) {}
+      await supabaseAdmin.auth.admin.updateUserById(id, {
+        user_metadata: { display_name: newDisplayName, username: newUsername }
+      }).catch(() => {});
 
-      logSecurityEvent(
-        'verify_toggle',
-        `Phê duyệt thay đổi thông tin Official Account: "${newDisplayName}" (@${newUsername})`,
-        'info'
-      );
+      await supabaseAdmin.from('notifications').insert({
+        recipient_id: id,
+        actor_id: id,
+        action_type: 'system',
+        content: `🎉 Chúc mừng! Đề xuất thay đổi thông tin Official Account "${newDisplayName}" đã được phê duyệt!`,
+      }).then(() => {}, () => {});
 
-      return res.json({
-        success: true,
-        message: `Đã phê duyệt cập nhật thông tin Official Account "${newDisplayName}"!`
+      logSecurityEvent('verify_toggle', `Phê duyệt thay đổi thông tin OA: "${newDisplayName}" (@${newUsername})`, 'info');
+      return res.json({ success: true, message: `Đã phê duyệt cập nhật thông tin Official Account "${newDisplayName}"!` });
+    }
+
+    const { data: report } = await supabaseAdmin.from('reports').select('*').eq('id', id).maybeSingle();
+    if (!report) {
+      return res.status(rpcErr ? 500 : 404).json({
+        error: rpcErr ? formatSupabaseAdminError(rpcErr, 'Lỗi xét duyệt') : 'Không tìm thấy yêu cầu xét duyệt tương ứng.'
       });
     }
 
-    // 2. Kiểm tra yêu cầu cấp tích trong reports
-    const { data: report } = await supabaseAdmin
-      .from('reports')
-      .select('*')
-      .eq('id', id)
-      .maybeSingle();
+    const targetUserId = report.target_id || report.reporter_id;
+    const reasonStr = String(report.reason || '');
+    const isCapture = /(chụp|quay màn hình|screen.?capture)/i.test(reasonStr);
+    const isOA = /(tích vàng|official|\boa\b)/i.test(reasonStr);
 
-    if (report) {
-      const targetUserId = report.target_id || report.reporter_id;
-      const isOA = report.reason && (report.reason.includes('Tích Vàng') || report.reason.includes('OA') || report.reason.includes('oa'));
+    const profilePatch = isCapture
+      ? { allow_screen_capture: true, secure_screen_protection: false, updated_at: new Date().toISOString() }
+      : isOA
+        ? { is_oa: true, is_vip: true, is_verified: true, verification_badge: 'gold', account_type: 'oa', updated_at: new Date().toISOString() }
+        : { is_verified: true, verification_badge: 'blue', updated_at: new Date().toISOString() };
 
-      if (isOA) {
-        await supabaseAdmin
-          .from('profiles')
-          .update({ is_oa: true, is_vip: true, account_type: 'oa', updated_at: new Date().toISOString() })
-          .eq('id', targetUserId);
+    const { error: profErr } = await supabaseAdmin.from('profiles').update(profilePatch).eq('id', targetUserId);
+    if (profErr) throw profErr;
 
-        await supabaseAdmin
-          .from('reports')
-          .update({ status: 'reviewed' })
-          .eq('id', id);
+    const { error: repUpdErr } = await supabaseAdmin.from('reports').update({ status: 'reviewed' }).eq('id', id);
+    if (repUpdErr) throw repUpdErr;
 
-        try {
-          await supabaseAdmin.from('notifications').insert({
-            recipient_id: targetUserId,
-            actor_id: targetUserId,
-            type: 'system',
-            content: '⭐ Chúc mừng! Tài khoản của bạn đã được phê duyệt và trao tặng huy hiệu Tích Vàng Official Account!',
-          });
-        } catch (_) {}
+    const notifText = isCapture
+      ? '🔓 Tài khoản của bạn đã được cấp phép chụp và quay màn hình.'
+      : isOA
+        ? '⭐ Chúc mừng! Tài khoản của bạn đã được phê duyệt Tích Vàng Official Account!'
+        : '✓ Chúc mừng! Tài khoản của bạn đã được phê duyệt huy hiệu Tích Xanh chính thức!';
 
-        logSecurityEvent('verify_toggle', `Cấp Tích Vàng OA cho User ID ${targetUserId}`, 'info');
+    await supabaseAdmin.from('notifications').insert({
+      recipient_id: targetUserId,
+      actor_id: targetUserId,
+      action_type: 'system',
+      content: notifText,
+    }).then(() => {}, () => {});
 
-        return res.json({
-          success: true,
-          message: 'Đã phê duyệt và cấp Tích Vàng OA ⭐ cho người dùng thành công!'
-        });
-      } else {
-        await supabaseAdmin
-          .from('profiles')
-          .update({ is_verified: true, updated_at: new Date().toISOString() })
-          .eq('id', targetUserId);
+    const okMsg = isCapture
+      ? 'Đã phê duyệt quyền chụp & quay màn hình cho tài khoản!'
+      : isOA
+        ? 'Đã phê duyệt và cấp Tích Vàng OA ⭐ cho người dùng thành công!'
+        : 'Đã phê duyệt và cấp Tích Xanh ✓ cho người dùng thành công!';
 
-        await supabaseAdmin
-          .from('reports')
-          .update({ status: 'reviewed' })
-          .eq('id', id);
-
-        try {
-          await supabaseAdmin.from('notifications').insert({
-            recipient_id: targetUserId,
-            actor_id: targetUserId,
-            type: 'system',
-            content: '✓ Chúc mừng! Tài khoản của bạn đã được phê duyệt và trao tặng huy hiệu Tích Xanh chính thức!',
-          });
-        } catch (_) {}
-
-        logSecurityEvent('verify_toggle', `Cấp Tích Xanh cho User ID ${targetUserId}`, 'info');
-
-        return res.json({
-          success: true,
-          message: 'Đã phê duyệt và cấp Tích Xanh ✓ cho người dùng thành công!'
-        });
-      }
-    }
-
-    return res.status(404).json({ error: 'Không tìm thấy yêu cầu xét duyệt tương ứng.' });
+    logSecurityEvent('verify_toggle', `${okMsg} (UID: ${targetUserId})`, 'info');
+    return res.json({ success: true, message: okMsg });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể phê duyệt yêu cầu') });
   }
 });
 
-// Từ chối yêu cầu (Tích xanh / Tích vàng OA / Cập nhật OA)
+// Từ chối yêu cầu (Tích xanh / Tích vàng OA / Cập nhật OA / Quyền chụp màn hình)
 router.post(['/requests/:id/reject', '/oa-requests/:id/reject'], async (req, res) => {
   try {
     const id = String(req.params.id);
     const { reason } = req.body;
 
-    // 1. Kiểm tra OA profile
+    const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('admin_review_badge_request', {
+      p_request_id: id,
+      p_action: 'reject',
+      p_reason: reason || null,
+    });
+
+    if (!rpcErr && rpcData) {
+      if (rpcData.not_found) {
+        return res.status(404).json({ error: rpcData.error || 'Không tìm thấy yêu cầu xét duyệt.' });
+      }
+      return res.json({ success: true, message: rpcData.message });
+    }
+
     const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('id, oa_pending_status')
@@ -1405,7 +1674,7 @@ router.post(['/requests/:id/reject', '/oa-requests/:id/reject'], async (req, res
       .maybeSingle();
 
     if (profile && profile.oa_pending_status === 'pending_approval') {
-      await supabaseAdmin
+      const { error: oaRejErr } = await supabaseAdmin
         .from('profiles')
         .update({
           oa_pending_status: 'rejected',
@@ -1413,48 +1682,39 @@ router.post(['/requests/:id/reject', '/oa-requests/:id/reject'], async (req, res
           updated_at: new Date().toISOString(),
         })
         .eq('id', id);
+      if (oaRejErr) throw oaRejErr;
 
-      try {
-        await supabaseAdmin.from('notifications').insert({
-          recipient_id: id,
-          actor_id: id,
-          type: 'system',
-          content: `⚠️ Đề xuất thay đổi thông tin OA của bạn chưa được phê duyệt. Lý do: ${reason || 'Thông tin không đạt tiêu chuẩn xét duyệt.'}`,
-        });
-      } catch (_) {}
+      await supabaseAdmin.from('notifications').insert({
+        recipient_id: id,
+        actor_id: id,
+        action_type: 'system',
+        content: `⚠️ Đề xuất thay đổi thông tin OA của bạn chưa được phê duyệt. Lý do: ${reason || 'Thông tin không đạt tiêu chuẩn xét duyệt.'}`,
+      }).then(() => {}, () => {});
 
       return res.json({ success: true, message: 'Đã từ chối đề xuất cập nhật thông tin OA.' });
     }
 
-    // 2. Kiểm tra report badge request
-    const { data: report } = await supabaseAdmin
-      .from('reports')
-      .select('*')
-      .eq('id', id)
-      .maybeSingle();
-
-    if (report) {
-      await supabaseAdmin
-        .from('reports')
-        .update({ status: 'dismissed' })
-        .eq('id', id);
-
-      const targetUserId = report.target_id || report.reporter_id;
-      try {
-        await supabaseAdmin.from('notifications').insert({
-          recipient_id: targetUserId,
-          actor_id: targetUserId,
-          type: 'system',
-          content: `⚠️ Yêu cầu xét duyệt cấp huy hiệu của bạn chưa được phê duyệt. Lý do: ${reason || 'Chưa đáp ứng đủ tiêu chuẩn cộng đồng.'}`,
-        });
-      } catch (_) {}
-
-      return res.json({ success: true, message: 'Đã từ chối yêu cầu xét duyệt cấp huy hiệu.' });
+    const { data: report } = await supabaseAdmin.from('reports').select('*').eq('id', id).maybeSingle();
+    if (!report) {
+      return res.status(rpcErr ? 500 : 404).json({
+        error: rpcErr ? formatSupabaseAdminError(rpcErr, 'Lỗi từ chối yêu cầu') : 'Không tìm thấy yêu cầu xét duyệt.'
+      });
     }
 
-    return res.status(404).json({ error: 'Không tìm thấy yêu cầu xét duyệt.' });
+    const { error: repRejErr } = await supabaseAdmin.from('reports').update({ status: 'dismissed' }).eq('id', id);
+    if (repRejErr) throw repRejErr;
+
+    const targetUserId = report.target_id || report.reporter_id;
+    await supabaseAdmin.from('notifications').insert({
+      recipient_id: targetUserId,
+      actor_id: targetUserId,
+      action_type: 'system',
+      content: `⚠️ Yêu cầu xét duyệt của bạn chưa được phê duyệt. Lý do: ${reason || 'Chưa đáp ứng đủ tiêu chuẩn cộng đồng.'}`,
+    }).then(() => {}, () => {});
+
+    return res.json({ success: true, message: 'Đã từ chối yêu cầu xét duyệt.' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể từ chối yêu cầu') });
   }
 });
 
@@ -1635,8 +1895,13 @@ router.delete('/groups/:id', async (req, res) => {
       .eq('id', groupId)
       .maybeSingle();
 
-    await supabaseAdmin.from('messages').delete().eq('conversation_id', groupId);
-    await supabaseAdmin.from('conversations').delete().eq('id', groupId);
+    const { error: rpcErr } = await supabaseAdmin.rpc('admin_delete_group', { p_group_id: groupId });
+    if (rpcErr) {
+      const { error: msgErr } = await supabaseAdmin.from('messages').delete().eq('conversation_id', groupId);
+      if (msgErr) throw msgErr;
+      const { error: convErr } = await supabaseAdmin.from('conversations').delete().eq('id', groupId);
+      if (convErr) throw convErr;
+    }
 
     const groupName = conv?.name || groupId;
     logSecurityEvent('group_deleted', `Admin giải tán và xóa vĩnh viễn nhóm "${groupName}" (ID: ${groupId})`, 'alert', 'superadmin');
@@ -1646,7 +1911,7 @@ router.delete('/groups/:id', async (req, res) => {
       message: `Đã giải tán và xóa sạch toàn bộ dữ liệu nhóm "${groupName}" thành công.`
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể xóa nhóm trò chuyện') });
   }
 });
 
@@ -1661,7 +1926,6 @@ router.post('/broadcast', async (req, res) => {
       return res.status(400).json({ error: 'Vui lòng cung cấp đầy đủ Tiêu đề và Nội dung thông báo.' });
     }
 
-    // Lấy danh sách tối đa 500 thành viên
     const { data: users, error: userErr } = await supabaseAdmin
       .from('profiles')
       .select('id, fcm_token')
@@ -1673,7 +1937,6 @@ router.post('/broadcast', async (req, res) => {
       return res.json({ success: true, count: 0, message: 'Chưa có thành viên nào trong hệ thống.' });
     }
 
-    // 1. Tìm tài khoản Admin hoặc Dorabox chính thức làm System Actor
     const { data: adminProfile } = await supabaseAdmin
       .from('profiles')
       .select('id')
@@ -1692,28 +1955,39 @@ router.post('/broadcast', async (req, res) => {
       is_read: false,
     }));
 
-    await supabaseAdmin.from('notifications').insert(notifs);
+    const { error: notifErr } = await supabaseAdmin.from('notifications').insert(notifs);
+    if (notifErr) {
+      console.warn('[Admin Broadcast] Lỗi chèn notifications:', notifErr.message);
+    }
 
-    // 2. Gửi Push Notification thời gian thực tới tất cả thiết bị có fcm_token
-    const tokens = users.map(u => u.fcm_token).filter(t => Boolean(t) && typeof t === 'string' && t.trim().length > 10);
+    // Gửi FCM theo lô song song 25 token mỗi batch để giảm độ trễ tối đa
+    const tokens = Array.from(
+      new Set(users.map(u => u.fcm_token).filter((t): t is string => typeof t === 'string' && t.trim().length > 10))
+    );
     let fcmSentCount = 0;
+    const BATCH_SIZE = 25;
 
-    for (const token of tokens) {
-      try {
-        await sendFcmHttpV1Message({
-          token,
-          title: title,
-          body,
-          data: {
-            type: 'admin_broadcast',
-            click_action: 'FLUTTER_NOTIFICATION_CLICK',
-            sender: 'Dorabox',
-            avatar: 'icon/ic.png'
-          }
-        });
-        fcmSentCount++;
-      } catch (fcmErr) {
-        console.warn(`[Admin Broadcast] Không gửi được FCM tới token:`, fcmErr);
+    for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
+      const chunk = tokens.slice(i, i + BATCH_SIZE);
+      const settled = await Promise.allSettled(
+        chunk.map((token) =>
+          sendFcmHttpV1Message({
+            token,
+            title,
+            body,
+            data: {
+              type: 'admin_broadcast',
+              click_action: 'FLUTTER_NOTIFICATION_CLICK',
+              sender: 'Dorabox',
+              avatar: 'icon/ic.png'
+            }
+          })
+        )
+      );
+      for (const item of settled) {
+        if (item.status === 'fulfilled' && item.value?.success) {
+          fcmSentCount++;
+        }
       }
     }
 
@@ -1730,7 +2004,7 @@ router.post('/broadcast', async (req, res) => {
       message: `Đã phát thông báo thành công tới ${users.length} tài khoản (${fcmSentCount} thiết bị nhận Push FCM tức thì)!`
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Lỗi phát thông báo toàn hệ thống') });
   }
 });
 
@@ -1740,14 +2014,31 @@ router.post('/broadcast', async (req, res) => {
 
 router.get(['/security-logs', '/system/audit-logs'], async (req, res) => {
   try {
+    const { data, error } = await supabaseAdmin
+      .from('admin_audit_logs')
+      .select('id, type, detail, severity, actor, created_at')
+      .order('created_at', { ascending: false })
+      .limit(150);
+
+    const logs: SecurityAuditLog[] = (!error && Array.isArray(data) && data.length > 0)
+      ? data.map((row: any) => ({
+          id: String(row.id),
+          timestamp: row.created_at,
+          eventType: row.type,
+          severity: row.severity || 'info',
+          actor: row.actor || 'admin',
+          details: row.detail || '',
+        }))
+      : auditLogsBuffer;
+
     return res.json({
       success: true,
-      logs: auditLogsBuffer,
+      logs,
       stats: {
-        totalLogs: auditLogsBuffer.length,
-        alerts: auditLogsBuffer.filter(l => l.severity === 'alert').length,
-        warnings: auditLogsBuffer.filter(l => l.severity === 'warning').length,
-        info: auditLogsBuffer.filter(l => l.severity === 'info').length,
+        totalLogs: logs.length,
+        alerts: logs.filter(l => l.severity === 'alert').length,
+        warnings: logs.filter(l => l.severity === 'warning').length,
+        info: logs.filter(l => l.severity === 'info').length,
       }
     });
   } catch (err: any) {
@@ -1755,18 +2046,27 @@ router.get(['/security-logs', '/system/audit-logs'], async (req, res) => {
   }
 });
 
-// Quét & dọn sạch phản ứng spam trùng lặp, đồng bộ lượt thích chuẩn xác
+// Quét & dọn sạch phản ứng spam trùng lặp, đồng bộ lượt thích chuẩn xác (1 câu SQL RPC)
 router.post(['/clean-spam-reactions', '/system/clean-spam'], async (req, res) => {
   try {
-    // 1. Quét bảng post_reactions (post_reactions dùng composite primary key: post_id, user_id)
+    const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('admin_clean_spam_reactions');
+    if (!rpcErr && rpcData) {
+      const summary = `Bảo trì hoàn tất: Quét ${rpcData.scannedReactions || 0} phản ứng, dọn ${rpcData.duplicatesCleaned || 0} rác, đồng bộ ${rpcData.postsSynchronized || 0} bài viết.`;
+      logSecurityEvent('spam_clean', summary, (rpcData.duplicatesCleaned || 0) > 0 ? 'warning' : 'info');
+      return res.json({
+        success: true,
+        ...rpcData,
+        message: summary,
+      });
+    }
+
+    // Fallback nếu chưa chạy migration 32
     const { data: reactions, error: rErr } = await supabaseAdmin
       .from('post_reactions')
-      .select('post_id, user_id, reaction_type, created_at')
+      .select('post_id, user_id')
       .order('created_at', { ascending: false });
-
     if (rErr) throw rErr;
 
-    // 2. Quét danh sách bài viết hiện có và thành viên bị khóa
     const [postsRes, bannedRes] = await Promise.all([
       supabaseAdmin.from('posts').select('id'),
       supabaseAdmin.from('profiles').select('id').eq('is_banned', true),
@@ -1774,57 +2074,126 @@ router.post(['/clean-spam-reactions', '/system/clean-spam'], async (req, res) =>
 
     const validPostIds = new Set<string>((postsRes.data || []).map(p => p.id));
     const bannedUserIds = new Set<string>((bannedRes.data || []).map(u => u.id));
-
-    // 3. Tìm phản ứng rác (từ tài khoản bị khóa hoặc bài viết không còn tồn tại)
     let cleanedSpamCount = 0;
     const postReactionCounts = new Map<string, number>();
 
     for (const r of (reactions || [])) {
-      const isOrphaned = !validPostIds.has(r.post_id);
-      const isBannedUser = bannedUserIds.has(r.user_id);
-
-      if (isOrphaned || isBannedUser) {
-        // Dọn phản ứng rác
-        await supabaseAdmin
-          .from('post_reactions')
-          .delete()
-          .match({ post_id: r.post_id, user_id: r.user_id });
+      if (!validPostIds.has(r.post_id) || bannedUserIds.has(r.user_id)) {
+        await supabaseAdmin.from('post_reactions').delete().match({ post_id: r.post_id, user_id: r.user_id });
         cleanedSpamCount++;
       } else {
-        // Đếm tương tác hợp lệ cho từng bài viết
         postReactionCounts.set(r.post_id, (postReactionCounts.get(r.post_id) || 0) + 1);
       }
     }
 
-    // 4. Đồng bộ lại số lượng likes_count chuẩn xác cho tất cả bài viết
     let updatedPostsCount = 0;
     const allPosts = postsRes.data || [];
-    for (const p of allPosts) {
-      try {
-        const accurateCount = postReactionCounts.get(p.id) || 0;
-        await supabaseAdmin
-          .from('posts')
-          .update({ likes_count: accurateCount })
-          .eq('id', p.id);
-        updatedPostsCount++;
-      } catch (_) {}
+    for (let i = 0; i < allPosts.length; i += 20) {
+      const chunk = allPosts.slice(i, i + 20);
+      await Promise.allSettled(
+        chunk.map((p) =>
+          supabaseAdmin.from('posts').update({ likes_count: postReactionCounts.get(p.id) || 0 }).eq('id', p.id)
+        )
+      );
+      updatedPostsCount += chunk.length;
     }
 
-    logSecurityEvent(
-      'spam_clean',
-      `Bảo trì hoàn tất: Quét ${reactions?.length || 0} lượt phản ứng, dọn sạch ${cleanedSpamCount} phản ứng spam/rác, đồng bộ ${updatedPostsCount} bài viết.`,
-      cleanedSpamCount > 0 ? 'warning' : 'info'
-    );
+    const msg = `Đã hoàn tất bảo trì: Quét ${reactions?.length || 0} phản ứng, dọn sạch ${cleanedSpamCount} phản ứng spam/rác và đồng bộ chính xác ${updatedPostsCount} bài viết.`;
+    logSecurityEvent('spam_clean', msg, cleanedSpamCount > 0 ? 'warning' : 'info');
 
     return res.json({
       success: true,
       scannedReactions: reactions?.length || 0,
       duplicatesCleaned: cleanedSpamCount,
       postsSynchronized: updatedPostsCount,
-      message: `Đã hoàn tất bảo trì: Quét ${reactions?.length || 0} phản ứng, dọn sạch ${cleanedSpamCount} phản ứng spam/rác và đồng bộ chính xác ${updatedPostsCount} bài viết.`
+      message: msg,
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể chạy dọn spam') });
+  }
+});
+
+// -------------------------------------------------------------
+// 6a. KHO ÂM NHẠC HỆ THỐNG (Admin Music Library)
+// -------------------------------------------------------------
+router.get('/music', async (req, res) => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    let query = supabaseAdmin
+      .from('music_tracks')
+      .select('id, title, artist, audio_url, duration_seconds, file_size, uploaded_by, is_system, play_count, created_at')
+      .order('is_system', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(150);
+    if (q) {
+      query = query.or(`title.ilike.%${q}%,artist.ilike.%${q}%`);
+    }
+    const { data, error } = await query;
+    if (error) {
+      if (/relation .*music_tracks.* does not exist/i.test(error.message || '')) {
+        return res.json({ success: true, tracks: [], needsMigration: true });
+      }
+      throw error;
+    }
+    return res.json({ success: true, tracks: data || [] });
+  } catch (err: any) {
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể tải kho âm nhạc') });
+  }
+});
+
+router.post('/music', async (req, res) => {
+  try {
+    const title = String(req.body?.title || '').trim();
+    const artist = String(req.body?.artist || '').trim();
+    const audioUrl = String(req.body?.audioUrl || req.body?.audio_url || '').trim();
+    const durationSeconds = Number(req.body?.durationSeconds || req.body?.duration_seconds || 0) || 0;
+    const isSystem = req.body?.isSystem !== false;
+
+    if (!title || !audioUrl) {
+      return res.status(400).json({ error: 'Vui lòng nhập tên bài hát và URL âm thanh.' });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('music_tracks')
+      .insert({
+        title,
+        artist,
+        audio_url: audioUrl,
+        duration_seconds: durationSeconds,
+        is_system: isSystem,
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    logSecurityEvent('music_admin', `Đã thêm bài hát "${title}" vào Kho nhạc hệ thống`, 'info');
+    return res.json({ success: true, track: data, message: `Đã thêm bài hát "${title}" vào kho nhạc!` });
+  } catch (err: any) {
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể thêm bài hát') });
+  }
+});
+
+router.delete('/music/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data: track } = await supabaseAdmin
+      .from('music_tracks')
+      .select('id, title, audio_url')
+      .eq('id', id)
+      .maybeSingle();
+
+    const { error } = await supabaseAdmin.from('music_tracks').delete().eq('id', id);
+    if (error) throw error;
+
+    if (track?.audio_url) {
+      await deleteFilesFromR2([track.audio_url]).catch(() => {});
+    }
+
+    logSecurityEvent('music_admin', `Đã xóa bài hát "${track?.title || id}" khỏi Kho nhạc`, 'warning');
+    return res.json({ success: true, message: 'Đã xóa bài hát khỏi kho nhạc.' });
+  } catch (err: any) {
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể xóa bài hát') });
   }
 });
 
@@ -1884,41 +2253,27 @@ router.post('/banned-usernames', async (req, res) => {
       ? reason.trim()
       : 'Bảo lưu bởi Ban Quản Trị';
 
-    // Thử chèn vào Supabase
-    try {
-      const { data, error } = await supabaseAdmin
-        .from('banned_usernames')
-        .insert({
-          username: cleanUsername,
-          reason: cleanReason
-        })
-        .select()
-        .single();
+    // Chèn vào Supabase (không tự lùi về RAM nếu lỗi RLS/phân quyền)
+    const { data, error } = await supabaseAdmin
+      .from('banned_usernames')
+      .insert({
+        username: cleanUsername,
+        reason: cleanReason
+      })
+      .select()
+      .single();
 
-      if (!error && data) {
-        logSecurityEvent('role_change', `Đã thêm tên cấm "@${cleanUsername}": ${cleanReason}`, 'warning');
-        return res.json({ success: true, item: data });
+    if (error) {
+      if (error.code === '23505') {
+        return res.status(400).json({ error: 'Tên người dùng này đã có trong danh sách cấm' });
       }
-    } catch (_) {}
-
-    // Fallback in-memory
-    const existing = memoryBannedUsernames.find(b => b.username === cleanUsername);
-    if (existing) {
-      return res.status(400).json({ error: 'Tên người dùng này đã có trong danh sách cấm' });
+      return res.status(500).json({ error: formatSupabaseAdminError(error, 'Không thể lưu tên cấm vào database') });
     }
 
-    const newItem = {
-      id: 'ban-' + Date.now(),
-      username: cleanUsername,
-      reason: cleanReason,
-      created_at: new Date().toISOString()
-    };
-    memoryBannedUsernames.unshift(newItem);
     logSecurityEvent('role_change', `Đã thêm tên cấm "@${cleanUsername}": ${cleanReason}`, 'warning');
-
-    return res.json({ success: true, item: newItem });
+    return res.json({ success: true, item: data });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Lỗi thêm tên người dùng bị cấm') });
   }
 });
 
@@ -1927,16 +2282,17 @@ router.delete('/banned-usernames/:id', async (req, res) => {
     const { id } = req.params;
     if (!id) return res.status(400).json({ error: 'Thiếu id tên cấm' });
 
-    try {
-      await supabaseAdmin.from('banned_usernames').delete().eq('id', id);
-    } catch (_) {}
+    const { error } = await supabaseAdmin.from('banned_usernames').delete().eq('id', id);
+    if (error) {
+      return res.status(500).json({ error: formatSupabaseAdminError(error, 'Không thể xóa tên cấm khỏi database') });
+    }
 
     memoryBannedUsernames = memoryBannedUsernames.filter(b => b.id !== id && b.username !== id);
     logSecurityEvent('role_change', `Đã gỡ bỏ tên cấm ID: ${id}`, 'info');
 
     return res.json({ success: true, message: 'Đã xóa tên cấm thành công' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Lỗi xóa tên cấm') });
   }
 });
 
@@ -1955,9 +2311,13 @@ router.get(['/system-health', '/system/health'], async (req, res) => {
     return res.json({
       success: true,
       health: {
-        status: dbErr ? 'degraded' : 'healthy',
+        status: dbErr || !isServiceRoleConfigured ? 'degraded' : 'healthy',
         uptimeSeconds: Math.floor(process.uptime()),
         nodeVersion: process.version,
+        supabaseServiceRole: {
+          configured: isServiceRoleConfigured,
+          role: supabaseKeyRole,
+        },
         database: {
           status: dbErr ? 'error' : 'connected',
           latencyMs: dbLatency,
@@ -1975,6 +2335,7 @@ router.get(['/system-health', '/system/health'], async (req, res) => {
         memory: {
           rssMb: Math.round(memoryUsage.rss / 1024 / 1024),
           heapUsedMb: Math.round(memoryUsage.heapUsed / 1024 / 1024),
+          heapTotalMb: Math.round(memoryUsage.heapTotal / 1024 / 1024),
         }
       }
     });
@@ -1997,29 +2358,48 @@ export interface MaintenanceConfig {
 export let maintenanceConfigState: MaintenanceConfig = {
   enabled: false,
   title: 'Dorabox đang bảo trì hệ thống',
-  message: 'Hệ thống đang được nâng cấp lên phiên bản V3.0.0 để mang lại trải nghiệm tối ưu nhất. Vui lòng quay lại sau ít phút!',
+  message: 'Hệ thống đang được nâng cấp lên phiên bản V3.1.2 để mang lại trải nghiệm tối ưu nhất. Vui lòng quay lại sau ít phút!',
   estimated_end: null,
   updated_at: new Date().toISOString(),
 };
 
-router.get(['/system/maintenance', '/maintenance'], (req, res) => {
+export async function getMaintenanceConfigState(): Promise<MaintenanceConfig> {
+  const cfg = await getSystemConfig<Partial<MaintenanceConfig>>('maintenance_mode', maintenanceConfigState);
+  maintenanceConfigState = {
+    enabled: Boolean(cfg.enabled),
+    title: cfg.title || maintenanceConfigState.title,
+    message: cfg.message || maintenanceConfigState.message,
+    estimated_end: cfg.estimated_end ?? null,
+    updated_at: cfg.updated_at || maintenanceConfigState.updated_at,
+  };
+  return maintenanceConfigState;
+}
+
+router.get(['/system/maintenance', '/maintenance'], async (req, res) => {
+  const maintenance = await getMaintenanceConfigState();
   return res.json({
     success: true,
-    maintenance: maintenanceConfigState,
+    maintenance,
   });
 });
 
 router.post(['/system/maintenance', '/maintenance'], async (req, res) => {
   try {
     const { enabled, title, message, estimated_end } = req.body;
+    const current = await getMaintenanceConfigState();
 
     maintenanceConfigState = {
       enabled: Boolean(enabled),
-      title: title ? String(title).trim() : maintenanceConfigState.title,
-      message: message ? String(message).trim() : maintenanceConfigState.message,
+      title: title ? String(title).trim() : current.title,
+      message: message ? String(message).trim() : current.message,
       estimated_end: estimated_end || null,
       updated_at: new Date().toISOString(),
     };
+
+    const saveRes = await setSystemConfig('maintenance_mode', maintenanceConfigState);
+    if (!saveRes.success) {
+      return res.status(500).json({ error: saveRes.error });
+    }
 
     logSecurityEvent(
       'role_change',
@@ -2035,7 +2415,7 @@ router.post(['/system/maintenance', '/maintenance'], async (req, res) => {
         : 'Đã tắt chế độ bảo trì. Hệ thống hoạt động bình thường.'
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể cập nhật chế độ bảo trì') });
   }
 });
 

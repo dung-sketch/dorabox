@@ -96,12 +96,24 @@ pub fn generate_upload_url(
                 "png".to_string()
             } else if content_type.contains("gif") {
                 "gif".to_string()
-            } else if content_type.contains("mp4") || content_type.contains("video") {
+            } else if content_type.contains("mp4") && !content_type.contains("audio") {
+                "mp4".to_string()
+            } else if content_type.contains("video") {
                 "mp4".to_string()
             } else if content_type.contains("quicktime") || content_type.contains("mov") {
                 "mov".to_string()
             } else if content_type.contains("webm") {
                 "webm".to_string()
+            } else if content_type.contains("mpeg") || content_type.contains("mp3") {
+                "mp3".to_string()
+            } else if content_type.contains("wav") {
+                "wav".to_string()
+            } else if content_type.contains("ogg") {
+                "ogg".to_string()
+            } else if content_type.contains("aac") {
+                "aac".to_string()
+            } else if content_type.contains("flac") {
+                "flac".to_string()
             } else if content_type.contains("m4a") || content_type.contains("audio") {
                 "m4a".to_string()
             } else {
@@ -116,7 +128,7 @@ pub fn generate_upload_url(
         .as_millis();
 
     let valid_folder = match folder {
-        "avatars" | "covers" | "chat" => folder,
+        "avatars" | "covers" | "chat" | "audio" | "music" => folder,
         _ => "posts",
     };
 

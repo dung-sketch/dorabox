@@ -5,11 +5,12 @@ mod views;
 
 use crate::config::AppConfig;
 use crate::routes::api::{
-    agora_token_handler, app_version_handler, banned_usernames_handler, delete_batch_handler,
-    delete_comment_handler, delete_post_handler, fcm_send_handler, feed_config_handler,
-    health_handler, landing_handler, maintenance_handler, manifest_handler, post_preview_handler,
-    presigned_url_handler, privacy_handler, resolve_username_handler, robots_handler,
-    sitemap_handler, terms_handler, watch_handler, AppState,
+    agora_token_handler, app_version_handler, banned_usernames_handler, create_music_handler,
+    delete_batch_handler, delete_comment_handler, delete_post_handler, fcm_send_handler,
+    feed_config_handler, health_handler, landing_handler, list_music_handler, maintenance_handler,
+    manifest_handler, post_preview_handler, presigned_url_handler, privacy_handler,
+    resolve_username_handler, robots_handler, sitemap_handler, terms_handler, watch_handler,
+    AppState,
 };
 use crate::services::fcm::FcmService;
 use crate::services::supabase::SupabaseService;
@@ -72,6 +73,8 @@ async fn main() {
         .route("/api/auth/banned-usernames", get(banned_usernames_handler))
         // Push Notifications
         .route("/api/fcm/send", post(fcm_send_handler))
+        // Music Library APIs
+        .route("/api/music", get(list_music_handler).post(create_music_handler))
         // Comments
         .route("/api/user/comments/:id", delete(delete_comment_handler))
         .layer(CorsLayer::permissive())
@@ -80,7 +83,7 @@ async fn main() {
     let addr = format!("0.0.0.0:{}", port);
     println!("🦀 ===============================================");
     println!("🚀 Dorabox Rust Server running at http://{}", addr);
-    println!("📦 Version: 3.0.0 | High Performance Async Axum");
+    println!("📦 Version: 3.1.2 | High Performance Async Axum");
     println!("🦀 ===============================================");
 
     let listener = tokio::net::TcpListener::bind(&addr)

@@ -115,7 +115,7 @@ export async function deleteFilesFromR2(urlsOrKeys: string[]): Promise<{ deleted
  */
 export async function generateUploadUrl(
   userId: string,
-  folder: 'posts' | 'avatars' | 'chat' | 'covers' = 'posts',
+  folder: 'posts' | 'avatars' | 'chat' | 'covers' | 'audio' | 'music' = 'posts',
   contentType: string = 'image/webp',
   fileExt?: string
 ): Promise<PresignedUrlResult> {
@@ -125,9 +125,15 @@ export async function generateUploadUrl(
     if (contentType.includes('webp')) extension = 'webp';
     else if (contentType.includes('png')) extension = 'png';
     else if (contentType.includes('gif')) extension = 'gif';
-    else if (contentType.includes('mp4') || contentType.includes('video')) extension = 'mp4';
+    else if (contentType.includes('mp4') && !contentType.includes('audio')) extension = 'mp4';
+    else if (contentType.includes('video')) extension = 'mp4';
     else if (contentType.includes('quicktime') || contentType.includes('mov')) extension = 'mov';
     else if (contentType.includes('webm')) extension = 'webm';
+    else if (contentType.includes('mpeg') || contentType.includes('mp3')) extension = 'mp3';
+    else if (contentType.includes('wav')) extension = 'wav';
+    else if (contentType.includes('ogg')) extension = 'ogg';
+    else if (contentType.includes('aac')) extension = 'aac';
+    else if (contentType.includes('flac')) extension = 'flac';
     else if (contentType.includes('m4a') || contentType.includes('audio')) extension = 'm4a';
     else extension = 'jpg';
   }

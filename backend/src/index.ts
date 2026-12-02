@@ -3,7 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { generateUploadUrl, deleteFilesFromR2, extractR2Key } from './services/r2.service.js';
 import { supabaseAdmin } from './services/supabase.service.js';
-import adminRouter, { wipeUserAccountCompletely, feedConfigState, maintenanceConfigState } from './routes/admin.routes.js';
+import adminRouter, { wipeUserAccountCompletely, getFeedConfigState, getMaintenanceConfigState } from './routes/admin.routes.js';
 import { renderAdminPage } from './views/admin_page.js';
 import { renderArtPlayerPage } from './views/artplayer_page.js';
 import { renderLandingPage } from './views/landing_page.js';
@@ -58,8 +58,8 @@ app.get('/watch', (req, res) => {
 app.get(['/p/:id', '/post/:id'], async (req, res) => {
   const postId = req.params.id ? String(req.params.id).trim() : '';
   const host = req.get('host') || 'www.zpiltk.io.vn';
-  const apkUrl = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.0.0.apk';
-  const version = '3.0.0';
+  const apkUrl = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk';
+  const version = '3.1.2';
 
   if (!postId) {
     return res.status(404).send(renderPostPreviewPage(null, { notFound: true, host, apkUrl, version }));
@@ -129,10 +129,11 @@ app.get(['/p/:id', '/post/:id'], async (req, res) => {
 // Admin REST APIs
 app.use('/api/admin', adminRouter);
 
-// Public Feed Configuration API (Edge Caching 30s)
-app.get('/api/feed-config', (req, res) => {
-  res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120');
-  res.json({ success: true, ...feedConfigState });
+// Public Feed Configuration API (Edge Caching 15s)
+app.get('/api/feed-config', async (req, res) => {
+  res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
+  const feedCfg = await getFeedConfigState();
+  res.json({ success: true, ...feedCfg });
 });
 
 // Trang chủ Dorabox Social - Showcase & Download Portal chính thức (Edge Caching 30s)
@@ -195,16 +196,16 @@ app.get('/', async (req, res) => {
 
   res.send(
     renderLandingPage({
-      latestVersion: '3.0.0',
-      buildNumber: 37,
-      apkUrl: 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.0.0.apk',
+      latestVersion: '3.1.2',
+      buildNumber: 38,
+      apkUrl: 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk',
       realPosts,
       oaProfiles,
       changelog: [
-        'Nâng cấp giao diện người dùng mượt mà, thân thiện.',
-        'Tính năng bảo vệ quyền tác giả độc lập cho ảnh và video.',
-        'Ghi chú suy nghĩ D-Notes 24 giờ cùng giai điệu âm nhạc.',
-        'Hệ sinh thái trang Doanh nghiệp (OA) chính thức.'
+        'Tính năng Khóa trang cá nhân & Chặn lưu ảnh bìa.',
+        'Khóa chụp/quay màn hình mặc định theo phân quyền Admin.',
+        'Kho Âm Nhạc Backend CDN & Upload siêu tốc trên Android.',
+        'Chỉnh sửa bài viết hỗ trợ Video và sửa lỗi Back màn hình đen.'
       ]
     })
   );
@@ -365,37 +366,38 @@ app.get('/api/health', (req, res) => {
   res.json({
     platform: 'Dorabox API',
     status: 'online',
-    version: '3.0.0',
+    version: '3.1.2',
     timestamp: new Date().toISOString(),
   });
 });
 
-// App Version & OTA Update Check v3.0.0 (Edge Caching 60s)
-app.get('/api/app-version', (req, res) => {
-  res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+// App Version & OTA Update Check v3.1.2 (Edge Caching 30s)
+app.get('/api/app-version', async (req, res) => {
+  res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120');
+  const feedCfg = await getFeedConfigState();
   res.json({
-    latest_version: '3.0.0',
-    build_number: 37,
-    feed_shuffle_enabled: feedConfigState.shuffle_enabled,
-    apk_url: 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.0.0.apk',
-    ios_url: 'https://dorabox.app/ios',
+    latest_version: '3.1.2',
+    build_number: 38,
+    feed_shuffle_enabled: feedCfg.shuffle_enabled,
+    apk_url: 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk',
     force_update: false,
     changelog: [
-      '🚀 Nâng cấp Dorabox lên thế hệ 3.0.0 với Package Name chính thức com.tinelfi.dorabox.',
-      '🔔 Sửa triệt để lỗi thông báo đẩy FCM: Tự động phát chuông và hiển thị thông báo ngay lập tức kể cả khi đóng hoàn toàn ứng dụng.',
-      '⚡ Khắc phục dứt điểm hiện tượng nhảy vị trí và trôi bài viết khi thả tim hoặc phản ứng trên bảng tin.',
-      '✨ Tối ưu hóa bảng tin "Dành cho bạn": Giữ nguyên vị trí cuộn mượt mà 120 FPS khi tương tác.',
-      '🌐 Đồng bộ toàn diện hệ thống máy chủ zpiltk.io.vn và Firebase mcn-tinelfi-dorabox.'
+      '🛡️ Tính năng Khóa trang cá nhân: Ẩn bài viết, tiểu sử, theo dõi & chặn zoom/lưu ảnh.',
+      '🔐 Chặn lưu ảnh bìa và khóa chụp/quay màn hình mặc định (chỉ mở cho tài khoản được Admin duyệt).',
+      '🎵 Kho Âm Nhạc CDN & Thư Viện Máy Android siêu tốc 0ms cho Bài viết và D-Note.',
+      '🎬 Chỉnh sửa bài viết hỗ trợ đầy đủ Video, bộ đếm ảnh góc trên gọn nhẹ.',
+      '⚡ Sửa lỗi Back màn hình đen trên Android và thông báo tin nhắn đã đọc lặp lại.'
     ]
   });
 });
 
 // Kiểm tra trạng thái bảo trì hệ thống thời gian thực (Public System Maintenance Check - Edge Caching 15s)
-app.get(['/api/system/maintenance', '/api/maintenance'], (req, res) => {
+app.get(['/api/system/maintenance', '/api/maintenance'], async (req, res) => {
   res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
+  const maintenance = await getMaintenanceConfigState();
   res.json({
     success: true,
-    maintenance: maintenanceConfigState,
+    maintenance,
   });
 });
 
@@ -463,9 +465,12 @@ app.all('/api/upload/presigned-url', async (req, res) => {
 
     const fileExt = req.body?.fileExt || req.query?.fileExt;
 
+    const allowedFolders = ['avatars', 'chat', 'covers', 'audio', 'music'] as const;
+    const safeFolder = allowedFolders.includes(folder as any) ? (folder as typeof allowedFolders[number]) : 'posts';
+
     const result = await generateUploadUrl(
       String(userId),
-      (folder === 'avatars' || folder === 'chat' || folder === 'covers') ? folder : 'posts',
+      safeFolder,
       String(contentType),
       fileExt ? String(fileExt) : undefined
     );
@@ -1107,6 +1112,149 @@ app.delete('/api/user/account', async (req, res) => {
     }
 
     return res.json({ success: true, message: 'Đã xóa vĩnh viễn và quét sạch toàn bộ dữ liệu tài khoản người dùng thành công.' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// -------------------------------------------------------------
+// KHO ÂM NHẠC DORABOX CDN (Chọn nhanh 0ms & Lưu lịch sử nhạc đã tải)
+// -------------------------------------------------------------
+
+app.get('/api/music', async (req, res) => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.replace(/^Bearer\s+/i, '');
+    let currentUserId: string | null = null;
+
+    if (token) {
+      try {
+        const { data: { user } } = await supabaseAdmin.auth.getUser(token);
+        currentUserId = user?.id || null;
+      } catch (_) {}
+    }
+
+    let query = supabaseAdmin
+      .from('music_tracks')
+      .select('id, title, artist, audio_url, duration_seconds, file_size, uploaded_by, is_system, play_count, created_at')
+      .order('is_system', { ascending: false })
+      .order('play_count', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    if (currentUserId) {
+      query = query.or(`is_system.eq.true,uploaded_by.eq.${currentUserId}`);
+    } else {
+      query = query.eq('is_system', true);
+    }
+
+    if (q) {
+      query = query.or(`title.ilike.%${q}%,artist.ilike.%${q}%`);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      if (/relation .*music_tracks.* does not exist/i.test(error.message || '')) {
+        return res.json({ success: true, tracks: [], needsMigration: true });
+      }
+      throw error;
+    }
+
+    return res.json({ success: true, tracks: data || [] });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/music', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.replace(/^Bearer\s+/i, '');
+    if (!token) return res.status(401).json({ error: 'Missing Bearer token' });
+
+    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
+    if (authError || !user) return res.status(401).json({ error: 'Phiên đăng nhập không hợp lệ' });
+
+    const title = String(req.body?.title || '').trim() || 'Âm thanh Dorabox';
+    const artist = String(req.body?.artist || '').trim();
+    const audioUrl = String(req.body?.audioUrl || req.body?.audio_url || '').trim();
+    const durationSeconds = Math.max(0, Math.round(Number(req.body?.durationSeconds || req.body?.duration_seconds || 0) || 0));
+    const fileSize = Math.max(0, Math.round(Number(req.body?.fileSize || req.body?.file_size || 0) || 0));
+
+    if (!audioUrl) {
+      return res.status(400).json({ error: 'Thiếu audioUrl' });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('music_tracks')
+      .insert({
+        title,
+        artist,
+        audio_url: audioUrl,
+        duration_seconds: durationSeconds,
+        file_size: fileSize,
+        uploaded_by: user.id,
+        is_system: false,
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+    return res.json({ success: true, track: data });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/music/:id/play', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data: cur } = await supabaseAdmin
+      .from('music_tracks')
+      .select('play_count')
+      .eq('id', id)
+      .maybeSingle();
+    if (cur) {
+      await supabaseAdmin
+        .from('music_tracks')
+        .update({ play_count: (cur.play_count || 0) + 1 })
+        .eq('id', id);
+    }
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/music/:id', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const token = authHeader?.replace(/^Bearer\s+/i, '');
+    if (!token) return res.status(401).json({ error: 'Missing Bearer token' });
+
+    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
+    if (authError || !user) return res.status(401).json({ error: 'Phiên đăng nhập không hợp lệ' });
+
+    const { id } = req.params;
+    const { data: track } = await supabaseAdmin
+      .from('music_tracks')
+      .select('id, uploaded_by, is_system, audio_url')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!track) return res.status(404).json({ error: 'Không tìm thấy bài hát' });
+    if (track.is_system || track.uploaded_by !== user.id) {
+      return res.status(403).json({ error: 'Bạn không có quyền xóa bài hát này' });
+    }
+
+    const { error } = await supabaseAdmin.from('music_tracks').delete().eq('id', id);
+    if (error) throw error;
+
+    if (track.audio_url) {
+      await deleteFilesFromR2([track.audio_url]).catch(() => {});
+    }
+    return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

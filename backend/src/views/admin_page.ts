@@ -1261,6 +1261,12 @@ export function renderAdminPage(): string {
             <span>Bình Luận</span>
           </div>
         </button>
+        <button class="nav-item-btn" data-tab="kho-nhac" onclick="switchTab('kho-nhac')">
+          <div class="nav-item-left">
+            <i class="fas fa-music"></i>
+            <span>Kho Âm Nhạc CDN</span>
+          </div>
+        </button>
 
         <div class="menu-group-label">Hệ Thống & Truyền Thông</div>
         <button class="nav-item-btn" data-tab="nhom-tro-chuyen" onclick="switchTab('nhom-tro-chuyen')">
@@ -1292,7 +1298,7 @@ export function renderAdminPage(): string {
       </div>
 
       <div class="sidebar-footer">
-        <div>v3.0.0 <span style="color: var(--success); font-weight: 600;">● Live</span></div>
+        <div>v3.1.2 <span style="color: var(--success); font-weight: 600;">● Live</span></div>
         <div style="font-family: var(--font-mono); font-size: 11px;">Production</div>
       </div>
     </aside>
@@ -1368,6 +1374,11 @@ export function renderAdminPage(): string {
                 <i class="fas fa-clipboard-check"></i> Xử Lý Xét Duyệt
               </button>
             </div>
+          </div>
+
+          <div id="service-role-warning" style="display: none; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; padding: 14px 18px; border-radius: 12px; margin-bottom: 18px; font-size: 13px; line-height: 1.5;">
+            <strong style="color: #f87171;"><i class="fas fa-triangle-exclamation me-1"></i> CẢNH BÁO CẤU HÌNH SUPABASE_SERVICE_ROLE_KEY:</strong>
+            <span id="service-role-warning-text"></span>
           </div>
 
           <!-- KPI STAT CARDS -->
@@ -1494,11 +1505,11 @@ export function renderAdminPage(): string {
                   </div>
                   <div class="mb-2">
                     <label class="form-label" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Tiêu đề thông báo bảo trì</label>
-                    <input type="text" id="maint-title-input" class="db-input" value="Dorabox đang bảo trì nâng cấp V3.0.0" style="padding: 7px 10px; font-size: 12.5px;">
+                    <input type="text" id="maint-title-input" class="db-input" value="Dorabox đang bảo trì nâng cấp V3.1.2" style="padding: 7px 10px; font-size: 12.5px;">
                   </div>
                   <div class="mb-3">
                     <label class="form-label" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Thông điệp gửi người dùng</label>
-                    <textarea id="maint-msg-input" class="db-input" rows="2" style="padding: 7px 10px; font-size: 12.5px;">Hệ thống đang được nâng cấp định kỳ lên phiên bản V3.0.0 để mang lại trải nghiệm tối ưu nhất. Vui lòng quay lại sau ít phút!</textarea>
+                    <textarea id="maint-msg-input" class="db-input" rows="2" style="padding: 7px 10px; font-size: 12.5px;">Hệ thống đang được nâng cấp định kỳ lên phiên bản V3.1.2 để mang lại trải nghiệm tối ưu nhất. Vui lòng quay lại sau ít phút!</textarea>
                   </div>
                   <button class="btn-db btn-db-primary btn-db-sm w-100" onclick="saveMaintenanceSettings()">
                     <i class="fas fa-save me-1"></i> Áp Dụng Thiết Lập Bảo Trì
@@ -1536,7 +1547,10 @@ export function renderAdminPage(): string {
                   <button class="filter-pill active" data-filter="all" onclick="setUserFilter('all')">Tất Cả</button>
                   <button class="filter-pill" data-filter="verified" onclick="setUserFilter('verified')">Tích Xanh ✓</button>
                   <button class="filter-pill" data-filter="oa" onclick="setUserFilter('oa')">Doanh Nghiệp OA ⭐</button>
-                  <button class="filter-pill" data-filter="banned" onclick="setUserFilter('banned')">Bị Khóa 🔒</button>
+                  <button class="filter-pill" data-filter="hidden" onclick="setUserFilter('hidden')">Đang Ẩn 👁️</button>
+                  <button class="filter-pill" data-filter="locked" onclick="setUserFilter('locked')">Khóa Cá Nhân 🔒</button>
+                  <button class="filter-pill" data-filter="capture_allowed" onclick="setUserFilter('capture_allowed')">Được Chụp MH 📸</button>
+                  <button class="filter-pill" data-filter="banned" onclick="setUserFilter('banned')">Bị Khóa 🚫</button>
                   <button class="filter-pill" data-filter="admin" onclick="setUserFilter('admin')">Quản Trị Viên 🛡️</button>
                 </div>
               </div>
@@ -1584,6 +1598,7 @@ export function renderAdminPage(): string {
                 <button class="filter-pill active" id="pill-req-all" onclick="filterRequests('all')">Tất Cả</button>
                 <button class="filter-pill" id="pill-req-verified" onclick="filterRequests('verified')">Tích Xanh Cá Nhân</button>
                 <button class="filter-pill" id="pill-req-oa" onclick="filterRequests('oa')">Tích Vàng Doanh Nghiệp (OA)</button>
+                <button class="filter-pill" id="pill-req-screen_capture" onclick="filterRequests('screen_capture')">Cấp Quyền Chụp/Quay MH</button>
               </div>
             </div>
 
@@ -1839,6 +1854,48 @@ export function renderAdminPage(): string {
           </div>
         </section>
 
+        <!-- TAB: KHO ÂM NHẠC CDN -->
+        <section id="tab-kho-nhac" class="tab-section">
+          <div class="section-header">
+            <div class="section-header-left">
+              <h2>Kho Âm Nhạc Dorabox CDN</h2>
+              <p>Quản lý kho nhạc nền hệ thống giúp thành viên chọn & gắn ngay lập tức vào bài viết và D-Notes.</p>
+            </div>
+            <div class="section-actions">
+              <button class="btn-db btn-db-primary btn-db-sm" onclick="openAddMusicModal()">
+                <i class="fas fa-plus"></i> Thêm Bài Hát Hệ Thống
+              </button>
+              <button class="btn-db btn-db-outline btn-db-sm" onclick="fetchMusicLibrary(true)">
+                <i class="fas fa-sync-alt"></i> Làm Mới
+              </button>
+            </div>
+          </div>
+          <div class="db-card">
+            <div class="db-card-header">
+              <div class="search-input-wrap">
+                <i class="fas fa-search"></i>
+                <input type="text" id="music-search-input" class="db-input" placeholder="Tìm tên bài hát hoặc ca sĩ..." oninput="onSearchMusicDebounced()">
+              </div>
+            </div>
+            <div class="db-table-responsive">
+              <table class="db-table">
+                <thead>
+                  <tr>
+                    <th>Bài Hát</th>
+                    <th>Loại</th>
+                    <th>Lượt Dùng</th>
+                    <th>Ngày Tạo</th>
+                    <th style="text-align: right;">Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody id="music-table-body">
+                  <tr><td colspan="5" style="text-align: center; padding: 40px; color: var(--text-muted);">Đang tải kho âm nhạc...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- ============================================================== -->
         <!-- TAB 9: PHÁT THÔNG BÁO PUSH FCM (BROADCAST STUDIO) -->
         <!-- ============================================================== -->
@@ -1860,7 +1917,7 @@ export function renderAdminPage(): string {
                 <form id="form-broadcast" onsubmit="event.preventDefault(); sendBroadcast();">
                   <div class="mb-3">
                     <label class="form-label" style="font-size: 13px; font-weight: 600;">Tiêu Đề Thông Báo *</label>
-                    <input type="text" id="bc-title" class="db-input" placeholder="Ví dụ: Cập nhật Dorabox v3.0.0 đã sẵn sàng!" style="padding-left: 12px;" required oninput="updateBroadcastPreview()">
+                    <input type="text" id="bc-title" class="db-input" placeholder="Ví dụ: Cập nhật Dorabox v3.1.2 đã sẵn sàng!" style="padding-left: 12px;" required oninput="updateBroadcastPreview()">
                   </div>
 
                   <div class="mb-3">
@@ -2296,6 +2353,7 @@ export function renderAdminPage(): string {
           'ten-cam': 'Tên Người Dùng Cấm & Bảo Lưu',
           'bai-viet': 'Kiểm Duyệt Bài Viết Feed',
           'binh-luan': 'Kiểm Duyệt Bình Luận',
+          'kho-nhac': 'Kho Âm Nhạc Dorabox CDN',
           'bao-cao': 'Xử Lý Báo Cáo Vi Phạm',
           'phat-thong-bao': 'Broadcast Push Notification FCM',
           'bao-mat-audit': 'Bảo Mật & Nhật Ký Audit',
@@ -2306,6 +2364,23 @@ export function renderAdminPage(): string {
         // Lazy load tab data if not loaded or forceReload
         loadTabContent(tabId, forceReload);
       };
+
+      function updateServiceRoleWarning(serviceRole) {
+        const box = document.getElementById('service-role-warning');
+        const txt = document.getElementById('service-role-warning-text');
+        if (!box || !txt) return;
+        if (serviceRole && serviceRole.configured === false) {
+          txt.textContent = 'Backend hiện đang chạy bằng khóa quyền "' + (serviceRole.role || 'anon') + '" (không phải "service_role"). Do đó Supabase RLS sẽ chặn thao tác Ẩn/Xóa/Duyệt. Hãy cập nhật SUPABASE_SERVICE_ROLE_KEY chuẩn trong Vercel & .env!';
+          box.style.display = 'block';
+        } else {
+          box.style.display = 'none';
+        }
+      }
+
+      function invalidateAndSyncMetrics(tabs = []) {
+        tabs.forEach(t => { delete tabLoadedMap[t]; });
+        fetchMetrics();
+      }
 
       window.refreshCurrentTab = function() {
         const spinner = document.getElementById('icon-refresh-spinner');
@@ -2319,8 +2394,8 @@ export function renderAdminPage(): string {
       };
 
       function loadTabContent(tabId, force) {
-        if (!force && tabLoadedMap[tabId] && (Date.now() - tabLoadedMap[tabId] < 60000)) {
-          return; // Use cached data
+        if (!force && tabLoadedMap[tabId] && (Date.now() - tabLoadedMap[tabId] < 10000)) {
+          return; // Use short 10s cache
         }
 
         tabLoadedMap[tabId] = Date.now();
@@ -2349,6 +2424,9 @@ export function renderAdminPage(): string {
           case 'binh-luan':
             fetchComments();
             break;
+          case 'kho-nhac':
+            fetchMusicLibrary();
+            break;
           case 'bao-cao':
             fetchReports();
             break;
@@ -2371,6 +2449,7 @@ export function renderAdminPage(): string {
         });
         const latency = Math.round(performance.now() - t0);
         updateLatencyIndicator(latency);
+        if (data.serviceRole) updateServiceRoleWarning(data.serviceRole);
 
         if (data.success && data.metrics) {
           store.metrics = data.metrics;
@@ -2383,7 +2462,7 @@ export function renderAdminPage(): string {
           document.getElementById('stat-comments-sub').textContent = Number(m.totalComments || 0).toLocaleString() + ' bình luận thảo luận';
 
           document.getElementById('stat-pending-requests').textContent = Number(m.pendingRequests || 0).toLocaleString();
-          document.getElementById('stat-oa-sub').textContent = (m.pendingOaRequests || 0) + ' OA, ' + (m.pendingBadgeRequests || 0) + ' tích xanh';
+          document.getElementById('stat-oa-sub').textContent = (m.pendingOaRequests || 0) + ' OA, ' + (m.pendingBadgeRequests || 0) + ' yêu cầu khác';
 
           document.getElementById('stat-pending-reports').textContent = Number(m.pendingReports || 0).toLocaleString();
           document.getElementById('stat-reports-resolved-sub').textContent = Number(m.resolvedReports || 0).toLocaleString() + ' đã giải quyết';
@@ -2413,10 +2492,15 @@ export function renderAdminPage(): string {
         });
         if (data.success && data.health) {
           const h = data.health;
+          if (h.supabaseServiceRole) updateServiceRoleWarning(h.supabaseServiceRole);
           const dbStatus = document.getElementById('health-db-status');
           if (dbStatus) {
-            dbStatus.textContent = h.database?.status === 'connected' ? 'Đang Kết Nối' : 'Có Lỗi';
-            dbStatus.style.color = h.database?.status === 'connected' ? 'var(--success)' : 'var(--danger)';
+            dbStatus.textContent = h.database?.status === 'connected'
+              ? (h.supabaseServiceRole?.configured === false ? 'Kết nối (Sai Key Anon!)' : 'Đang Kết Nối')
+              : 'Có Lỗi';
+            dbStatus.style.color = h.database?.status === 'connected' && h.supabaseServiceRole?.configured !== false
+              ? 'var(--success)'
+              : 'var(--danger)';
           }
           const dbLat = document.getElementById('health-db-latency');
           if (dbLat) dbLat.textContent = 'Latency: ~' + (h.database?.latencyMs || 25) + 'ms';
@@ -2433,8 +2517,11 @@ export function renderAdminPage(): string {
 
           const memUsage = document.getElementById('health-memory-usage');
           if (memUsage && h.memory) {
-            memUsage.textContent = h.memory.heapUsedMb + ' MB / ' + h.memory.heapTotalMb + ' MB';
-            const pct = Math.min(100, Math.round((h.memory.heapUsedMb / h.memory.heapTotalMb) * 100));
+            const heapUsed = Number(h.memory.heapUsedMb || 0);
+            const rssMb = Number(h.memory.rssMb || 128);
+            const denom = Number(h.memory.heapTotalMb || rssMb || 128);
+            memUsage.textContent = heapUsed + ' MB / ' + rssMb + ' MB RSS';
+            const pct = Math.min(100, Math.round((heapUsed / Math.max(1, denom)) * 100));
             const bar = document.getElementById('health-memory-bar');
             if (bar) bar.style.width = pct + '%';
           }
@@ -2443,10 +2530,12 @@ export function renderAdminPage(): string {
             Swal.fire({
               toast: true,
               position: 'top-end',
-              icon: 'success',
-              title: 'Hệ thống vận hành bình thường!',
+              icon: h.supabaseServiceRole?.configured === false ? 'warning' : 'success',
+              title: h.supabaseServiceRole?.configured === false
+                ? 'Cảnh báo: SUPABASE_SERVICE_ROLE_KEY chưa đúng service_role!'
+                : 'Hệ thống vận hành bình thường!',
               showConfirmButton: false,
-              timer: 1500
+              timer: 2200
             });
           }
         }
@@ -2568,6 +2657,10 @@ export function renderAdminPage(): string {
         }
       }
 
+      function findUserById(userId) {
+        return (store.users || []).find(u => u.id === userId) || {};
+      }
+
       function renderUsersTable(users) {
         const tbody = document.getElementById('users-table-body');
         if (!tbody) return;
@@ -2583,6 +2676,8 @@ export function renderAdminPage(): string {
           const isVerified = Boolean(u.is_verified);
           const isVip = Boolean(u.is_vip || u.is_oa || u.account_type === 'oa');
           const isBanned = Boolean(u.is_banned);
+          const isLocked = Boolean(u.is_profile_locked);
+          const allowCapture = Boolean(u.allow_screen_capture);
           const role = u.role || 'user';
 
           let badgesHtml = '';
@@ -2598,6 +2693,12 @@ export function renderAdminPage(): string {
           if (u.is_hidden) {
             badgesHtml += '<span class="status-badge" style="color:#94a3b8; background: rgba(148,163,184,0.15);" title="Tài khoản bị ẩn khỏi toàn hệ thống & tìm kiếm"><i class="fas fa-eye-slash"></i> Đã Ẩn</span> ';
           }
+          if (isLocked) {
+            badgesHtml += '<span class="status-badge" style="color:#38bdf8; background: rgba(56,189,248,0.14);" title="Đang bật Khóa trang cá nhân"><i class="fas fa-lock"></i> Khóa Trang</span> ';
+          }
+          if (allowCapture) {
+            badgesHtml += '<span class="status-badge" style="color:#10b981; background: rgba(16,185,129,0.14);" title="Tài khoản được cấp phép chụp/quay màn hình"><i class="fas fa-camera"></i> Được Chụp MH</span> ';
+          }
           const vBadge = (u.verification_badge || '').toLowerCase();
           if (vBadge === 'dev' || vBadge === 'cyan') {
             badgesHtml += '<span class="status-badge" style="color:#ff7a00; background: rgba(255,122,0,0.15);"><i class="fas fa-code"></i> Tích Nhà Phát Triển</span> ';
@@ -2607,22 +2708,25 @@ export function renderAdminPage(): string {
             badgesHtml += '<span class="status-badge verified" title="Tài khoản tích xanh cá nhân"><i class="fas fa-circle-check"></i> Tích Xanh</span> ';
           }
 
+          const safeId = escapeHtml(u.id);
+          const badgeCur = u.verification_badge || (isVip ? 'gold' : (isVerified ? 'blue' : 'none'));
+
           html += \`
             <tr>
               <td>
                 <div class="cell-user-info">
-                  <img src="\${escapeHtml(avatarUrl)}" class="user-avatar-img" alt="avatar" onerror="this.src='https://api.dicebear.com/7.x/identicon/svg?seed=\${u.id}'">
+                  <img src="\${escapeHtml(avatarUrl)}" class="user-avatar-img" alt="avatar" onerror="this.src='https://api.dicebear.com/7.x/identicon/svg?seed=\${safeId}'">
                   <div class="user-text-meta">
                     <span class="user-display-name">
                       \${escapeHtml(u.display_name || u.username || 'Người dùng')}
-                      \\n                    </span>
+                    </span>
                     <span class="user-handle">@\${escapeHtml(u.username || 'chua_dat_ten')}</span>
                   </div>
                 </div>
               </td>
               <td>
-                <span class="id-pill" onclick="copyToClipboard('\${u.id}')" title="Nhấp để sao chép UID">
-                  \${u.id.substring(0, 8)}... <i class="fas fa-copy" style="font-size: 10px;"></i>
+                <span class="id-pill" onclick="copyToClipboard('\${safeId}')" title="Nhấp để sao chép UID">
+                  \${escapeHtml(u.id.substring(0, 8))}... <i class="fas fa-copy" style="font-size: 10px;"></i>
                 </span>
               </td>
               <td>\${badgesHtml}</td>
@@ -2634,28 +2738,36 @@ export function renderAdminPage(): string {
               <td style="font-size: 12.5px; color: var(--text-secondary);">\${formatDate(u.created_at)}</td>
               <td style="text-align: right;">
                 <div class="action-btn-group" style="justify-content: flex-end;">
-                  <!-- Unified Badge Selector (Tích Xanh, Vàng OA, Tím Dev) -->
-                  <button class="btn-icon" onclick="promptSetBadge('\${u.id}', '\${escapeHtml(u.display_name || u.username)}', '\${u.verification_badge || (isVip ? 'gold' : (isVerified ? 'blue' : 'none'))}')" title="Cấp Huy Hiệu Xác Minh (Xanh / Vàng OA / Vàng Cam Dev)">
-                    <i class="fas fa-certificate" style="\${(u.verification_badge === 'dev' || u.verification_badge === 'cyan') ? 'color:#ff7a00' : ((u.verification_badge === 'gold' || isVip) ? 'color:#eab308' : ((u.verification_badge === 'blue' || isVerified) ? 'color:#2563eb' : ''))}"></i>
+                  <!-- Cấp / Thu hồi quyền chụp & quay màn hình -->
+                  <button class="btn-icon \${allowCapture ? 'primary' : ''}" onclick="toggleScreenCapture('\${safeId}', \${!allowCapture})" title="\${allowCapture ? 'Thu hồi quyền Chụp & Quay MH' : 'Cấp phép Chụp & Quay MH'}">
+                    <i class="fas \${allowCapture ? 'fa-camera' : 'fa-camera-rotate'}" style="\${allowCapture ? 'color:#10b981' : ''}"></i>
                   </button>
-                  <!-- Toggle Hide Account from System & Search -->
-                  <button class="btn-icon \${u.is_hidden ? 'warning' : ''}" onclick="toggleHide('\${u.id}', \${!u.is_hidden})" title="\${u.is_hidden ? 'Bỏ Ẩn Tài Khoản' : 'Ẩn Khỏi Hệ Thống & Tìm Kiếm'}">
+                  <!-- Khóa / Mở Khóa Trang Cá Nhân -->
+                  <button class="btn-icon \${isLocked ? 'warning' : ''}" onclick="toggleProfileLock('\${safeId}', \${!isLocked})" title="\${isLocked ? 'Mở khóa trang cá nhân' : 'Bật Khóa trang cá nhân'}">
+                    <i class="fas \${isLocked ? 'fa-user-lock' : 'fa-user-check'}" style="\${isLocked ? 'color:#38bdf8' : ''}"></i>
+                  </button>
+                  <!-- Unified Badge Selector -->
+                  <button class="btn-icon" onclick="promptSetBadge('\${safeId}', '\${escapeHtml(badgeCur)}')" title="Cấp Huy Hiệu Xác Minh">
+                    <i class="fas fa-certificate" style="\${(vBadge === 'dev' || vBadge === 'cyan') ? 'color:#ff7a00' : ((vBadge === 'gold' || isVip) ? 'color:#eab308' : ((vBadge === 'blue' || isVerified) ? 'color:#2563eb' : ''))}"></i>
+                  </button>
+                  <!-- Toggle Hide Account -->
+                  <button class="btn-icon \${u.is_hidden ? 'warning' : ''}" onclick="toggleHide('\${safeId}', \${!u.is_hidden})" title="\${u.is_hidden ? 'Bỏ Ẩn Tài Khoản' : 'Ẩn Khỏi Hệ Thống & Tìm Kiếm'}">
                     <i class="fas \${u.is_hidden ? 'fa-eye-slash' : 'fa-eye'}" style="\${u.is_hidden ? 'color:#f59e0b' : ''}"></i>
                   </button>
                   <!-- Change Role -->
-                  <button class="btn-icon" onclick="promptChangeRole('\${u.id}', '\${escapeHtml(u.display_name || u.username)}', '\${role}')" title="Phân Quyền Vai Trò">
+                  <button class="btn-icon" onclick="promptChangeRole('\${safeId}')" title="Phân Quyền Vai Trò">
                     <i class="fas fa-user-shield"></i>
                   </button>
                   <!-- Suspension / Ban Modal -->
-                  <button class="btn-icon \${isBanned ? 'danger' : ''}" onclick="openBanModal('\${u.id}', '\${escapeHtml(u.display_name || u.username)}', \${isBanned}, '\${u.ban_type || 'none'}', '\${escapeHtml(u.ban_reason || '')}')" title="\${isBanned ? 'Quản Lý Đình Chỉ / Mở Khóa' : 'Đình Chỉ Tài Khoản'}">
+                  <button class="btn-icon \${isBanned ? 'danger' : ''}" onclick="openBanModal('\${safeId}')" title="\${isBanned ? 'Quản Lý Đình Chỉ / Mở Khóa' : 'Đình Chỉ Tài Khoản'}">
                     <i class="fas \${isBanned ? 'fa-gavel' : 'fa-lock-open'}"></i>
                   </button>
                   <!-- Reset OA Edit -->
-                  <button class="btn-icon" onclick="resetOaEditCount('\${u.id}', '\${escapeHtml(u.display_name || u.username)}')" title="Cấp Lại Lượt Sửa Thông Tin OA">
+                  <button class="btn-icon" onclick="resetOaEditCount('\${safeId}')" title="Cấp Lại Lượt Sửa Thông Tin OA">
                     <i class="fas fa-rotate"></i>
                   </button>
                   <!-- Wipe User Account -->
-                  <button class="btn-icon danger" onclick="confirmDeleteUser('\${u.id}', '\${escapeHtml(u.display_name || u.username)}')" title="Xóa Sạch Tài Khoản Vĩnh Viễn">
+                  <button class="btn-icon danger" onclick="confirmDeleteUser('\${safeId}')" title="Xóa Sạch Tài Khoản Vĩnh Viễn">
                     <i class="fas fa-trash"></i>
                   </button>
                 </div>
@@ -2681,7 +2793,67 @@ export function renderAdminPage(): string {
         });
       };
 
-      window.promptSetBadge = function(userId, name, currentBadge) {
+      window.toggleScreenCapture = function(userId, allowStatus) {
+        const u = findUserById(userId);
+        const name = u.display_name || u.username || 'Người dùng';
+        Swal.fire({
+          title: allowStatus ? 'Cấp quyền Chụp & Quay màn hình?' : 'Thu hồi quyền Chụp & Quay màn hình?',
+          html: allowStatus
+            ? 'Tài khoản <b>' + escapeHtml(name) + '</b> sẽ được phép chụp và quay màn hình trong Dorabox.'
+            : 'Tài khoản <b>' + escapeHtml(name) + '</b> sẽ bị chặn chụp & quay màn hình (bắt buộc FLAG_SECURE).',
+          icon: 'question',
+          showCancelButton: true,
+          confirmButtonText: allowStatus ? 'Cấp Phép' : 'Thu Hồi',
+          cancelButtonText: 'Hủy'
+        }).then(async (res) => {
+          if (res.isConfirmed) {
+            const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/toggle-screen-capture', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
+              body: JSON.stringify({ allowScreenCapture: allowStatus })
+            });
+            if (data.success) {
+              Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1800 });
+              fetchUsers();
+              invalidateAndSyncMetrics(['tong-quan']);
+            } else {
+              Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
+            }
+          }
+        });
+      };
+
+      window.toggleProfileLock = function(userId, lockStatus) {
+        const u = findUserById(userId);
+        const name = u.display_name || u.username || 'Người dùng';
+        Swal.fire({
+          title: lockStatus ? 'Khóa trang cá nhân?' : 'Mở khóa trang cá nhân?',
+          text: (lockStatus ? 'Khóa trang cá nhân cho ' : 'Mở khóa trang cá nhân cho ') + name,
+          icon: 'question',
+          showCancelButton: true,
+          confirmButtonText: lockStatus ? 'Bật Khóa' : 'Mở Khóa',
+          cancelButtonText: 'Hủy'
+        }).then(async (res) => {
+          if (res.isConfirmed) {
+            const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/toggle-profile-lock', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
+              body: JSON.stringify({ isProfileLocked: lockStatus })
+            });
+            if (data.success) {
+              Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1800 });
+              fetchUsers();
+              invalidateAndSyncMetrics(['tong-quan']);
+            } else {
+              Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
+            }
+          }
+        });
+      };
+
+      window.promptSetBadge = function(userId, currentBadge) {
+        const u = findUserById(userId);
+        const name = u.display_name || u.username || 'Người dùng';
         let val = currentBadge;
         if (val === 'cyan') val = 'dev';
         Swal.fire({
@@ -2699,7 +2871,7 @@ export function renderAdminPage(): string {
           cancelButtonText: 'Đóng'
         }).then(async (res) => {
           if (res.isConfirmed) {
-            const data = await safeFetchJson('/api/admin/users/' + userId + '/set-badge', {
+            const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/set-badge', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
               body: JSON.stringify({ badge: res.value })
@@ -2707,6 +2879,7 @@ export function renderAdminPage(): string {
             if (data.success) {
               Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
               fetchUsers();
+              invalidateAndSyncMetrics(['tong-quan']);
             } else {
               Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
             }
@@ -2714,18 +2887,22 @@ export function renderAdminPage(): string {
         });
       };
 
-      window.openBanModal = function(userId, name, isBanned, currentBanType, currentReason) {
+      window.openBanModal = function(userId) {
+        const u = findUserById(userId);
+        const name = u.display_name || u.username || 'Người dùng';
+        const isBanned = Boolean(u.is_banned);
+        const currentBanType = u.ban_type || 'none';
         if (isBanned) {
           Swal.fire({
             title: 'Mở khóa tài khoản?',
-            html: 'Tài khoản <b>' + name + '</b> đang bị đình chỉ (' + (currentBanType === 'temporary' ? 'Tạm thời' : 'Vĩnh viễn') + '). Bạn có muốn gỡ bỏ lệnh đình chỉ và khôi phục quyền truy cập?',
+            html: 'Tài khoản <b>' + escapeHtml(name) + '</b> đang bị đình chỉ (' + (currentBanType === 'temporary' ? 'Tạm thời' : 'Vĩnh viễn') + '). Bạn có muốn gỡ bỏ lệnh đình chỉ và khôi phục quyền truy cập?',
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Mở Khóa Ngay',
             cancelButtonText: 'Hủy'
           }).then(async (res) => {
             if (res.isConfirmed) {
-              const data = await safeFetchJson('/api/admin/users/' + userId + '/toggle-ban', {
+              const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/toggle-ban', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
                 body: JSON.stringify({ isBanned: false })
@@ -2733,6 +2910,7 @@ export function renderAdminPage(): string {
               if (data.success) {
                 Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
                 fetchUsers();
+                invalidateAndSyncMetrics(['tong-quan']);
               } else {
                 Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
               }
@@ -2775,7 +2953,7 @@ export function renderAdminPage(): string {
             }
           }).then(async (res) => {
             if (res.isConfirmed && res.value) {
-              const data = await safeFetchJson('/api/admin/users/' + userId + '/toggle-ban', {
+              const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/toggle-ban', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
                 body: JSON.stringify({
@@ -2788,6 +2966,7 @@ export function renderAdminPage(): string {
               if (data.success) {
                 Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
                 fetchUsers();
+                invalidateAndSyncMetrics(['tong-quan']);
               } else {
                 Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
               }
@@ -2806,7 +2985,7 @@ export function renderAdminPage(): string {
           cancelButtonText: 'Hủy'
         }).then(async (res) => {
           if (res.isConfirmed) {
-            const data = await safeFetchJson('/api/admin/users/' + userId + '/toggle-hide', {
+            const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/toggle-hide', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
               body: JSON.stringify({ isHidden: newStatus })
@@ -2814,6 +2993,7 @@ export function renderAdminPage(): string {
             if (data.success) {
               Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
               fetchUsers();
+              invalidateAndSyncMetrics(['tong-quan', 'bai-viet']);
             } else {
               Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
             }
@@ -2822,7 +3002,7 @@ export function renderAdminPage(): string {
       };
 
       window.toggleVerify = async function(userId, newStatus) {
-        const data = await safeFetchJson(\`/api/admin/users/\${userId}/toggle-verify\`, {
+        const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/toggle-verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
           body: JSON.stringify({ isVerified: newStatus })
@@ -2830,13 +3010,14 @@ export function renderAdminPage(): string {
         if (data.success) {
           Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
           fetchUsers();
+          invalidateAndSyncMetrics(['tong-quan']);
         } else {
           Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
         }
       };
 
       window.toggleVip = async function(userId, newStatus) {
-        const data = await safeFetchJson(\`/api/admin/users/\${userId}/toggle-vip\`, {
+        const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/toggle-vip', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
           body: JSON.stringify({ isVip: newStatus })
@@ -2844,6 +3025,7 @@ export function renderAdminPage(): string {
         if (data.success) {
           Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
           fetchUsers();
+          invalidateAndSyncMetrics(['tong-quan']);
         } else {
           Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
         }
@@ -2859,7 +3041,7 @@ export function renderAdminPage(): string {
           cancelButtonText: 'Hủy'
         }).then(async (res) => {
           if (res.isConfirmed) {
-            const data = await safeFetchJson(\`/api/admin/users/\${userId}/toggle-ban\`, {
+            const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/toggle-ban', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
               body: JSON.stringify({ isBanned: newStatus })
@@ -2867,6 +3049,7 @@ export function renderAdminPage(): string {
             if (data.success) {
               Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
               fetchUsers();
+              invalidateAndSyncMetrics(['tong-quan']);
             } else {
               Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
             }
@@ -2874,7 +3057,10 @@ export function renderAdminPage(): string {
         });
       };
 
-      window.promptChangeRole = function(userId, name, currentRole) {
+      window.promptChangeRole = function(userId) {
+        const u = findUserById(userId);
+        const name = u.display_name || u.username || 'Người dùng';
+        const currentRole = u.role || 'user';
         Swal.fire({
           title: 'Phân Quyền: ' + name,
           input: 'select',
@@ -2889,7 +3075,7 @@ export function renderAdminPage(): string {
           cancelButtonText: 'Hủy'
         }).then(async (res) => {
           if (res.isConfirmed && res.value) {
-            const data = await safeFetchJson(\`/api/admin/users/\${userId}/change-role\`, {
+            const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/change-role', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
               body: JSON.stringify({ role: res.value })
@@ -2904,7 +3090,9 @@ export function renderAdminPage(): string {
         });
       };
 
-      window.resetOaEditCount = function(userId, name) {
+      window.resetOaEditCount = function(userId) {
+        const u = findUserById(userId);
+        const name = u.display_name || u.username || 'Người dùng';
         Swal.fire({
           title: 'Cấp lại lượt sửa thông tin OA?',
           text: 'Người dùng ' + name + ' sẽ được mở thêm 1 lần chỉnh sửa trực tiếp thông tin OA.',
@@ -2914,7 +3102,7 @@ export function renderAdminPage(): string {
           cancelButtonText: 'Hủy'
         }).then(async (res) => {
           if (res.isConfirmed) {
-            const data = await safeFetchJson(\`/api/admin/users/\${userId}/reset-oa-edit\`, {
+            const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/reset-oa-edit', {
               method: 'POST',
               headers: { 'Authorization': 'Bearer ' + adminToken }
             });
@@ -2928,7 +3116,9 @@ export function renderAdminPage(): string {
         });
       };
 
-      window.confirmDeleteUser = function(userId, name) {
+      window.confirmDeleteUser = function(userId) {
+        const u = findUserById(userId);
+        const name = u.display_name || u.username || 'Người dùng';
         Swal.fire({
           title: 'XÓA SẠCH TÀI KHOẢN VĨNH VIỄN?',
           html: '<span style="color: #ef4444; font-weight: 600;">Hành động này KHÔNG THỂ HOÀN TÁC!</span><br>Toàn bộ bài viết, bình luận, tin nhắn, thông báo của người dùng <b>' + escapeHtml(name) + '</b> sẽ bị xóa khỏi cơ sở dữ liệu.',
@@ -2939,15 +3129,16 @@ export function renderAdminPage(): string {
           confirmButtonColor: '#ef4444'
         }).then(async (res) => {
           if (res.isConfirmed) {
-            const data = await safeFetchJson('/api/admin/users/' + userId, {
+            const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId), {
               method: 'DELETE',
               headers: { 'Authorization': 'Bearer ' + adminToken }
             });
             if (data.success) {
               Swal.fire({ icon: 'success', title: 'Đã xóa hoàn toàn', text: data.message });
               fetchUsers();
+              invalidateAndSyncMetrics(['tong-quan', 'bai-viet', 'binh-luan', 'nhom-tro-chuyen', 'xet-duyet', 'bao-cao']);
             } else {
-              Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
+              Swal.fire({ icon: 'error', title: 'Không thể xóa tài khoản', text: data.error });
             }
           }
         });
@@ -2962,12 +3153,28 @@ export function renderAdminPage(): string {
         const btn = document.getElementById('pill-req-' + type);
         if (btn) btn.classList.add('active');
 
+        const allReqs = store.requests || [];
         if (type === 'all') {
-          renderRequests(store.requests);
+          renderRequests(allReqs);
         } else if (type === 'verified') {
-          renderRequests(store.requests.filter(r => r.type === 'verified' || r.request_type === 'verified_badge'));
+          renderRequests(allReqs.filter(r =>
+            r.badge_type === 'verified' ||
+            r.badge_type === 'reverify' ||
+            r.request_type === 'verified_badge' ||
+            r.request_type === 'reverify_badge'
+          ));
         } else if (type === 'oa') {
-          renderRequests(store.requests.filter(r => r.type === 'oa' || r.request_type === 'oa_upgrade'));
+          renderRequests(allReqs.filter(r =>
+            r.badge_type === 'oa' ||
+            r.badge_type === 'oa_update' ||
+            r.request_type === 'oa_badge' ||
+            r.request_type === 'oa_info_update'
+          ));
+        } else if (type === 'screen_capture') {
+          renderRequests(allReqs.filter(r =>
+            r.badge_type === 'screen_capture' ||
+            r.request_type === 'screen_capture'
+          ));
         }
       };
 
@@ -2981,7 +3188,7 @@ export function renderAdminPage(): string {
 
         if (data.success && data.requests) {
           store.requests = data.requests;
-          renderRequests(data.requests);
+          filterRequests(store.requestFilter || 'all');
           const bReq = document.getElementById('badge-requests-count');
           if (bReq) bReq.textContent = data.requests.length;
 
@@ -3004,21 +3211,34 @@ export function renderAdminPage(): string {
 
         let html = '<div style="display: flex; flex-direction: column; gap: 14px;">';
         requests.forEach(r => {
-          const u = r.user || r.profile || {};
-          const isOaReq = r.type === 'oa' || r.request_type === 'oa_upgrade';
+          const u = r.applicant || r.user || r.profile || {};
+          const isOaReq = r.badge_type === 'oa' || r.badge_type === 'oa_update' || r.request_type === 'oa_badge' || r.request_type === 'oa_info_update';
+          const isCaptureReq = r.badge_type === 'screen_capture' || r.request_type === 'screen_capture';
+          const isReverifyReq = r.badge_type === 'reverify' || r.request_type === 'reverify_badge';
           const avatarUrl = u.avatar_url || 'https://api.dicebear.com/7.x/identicon/svg?seed=' + (u.id || r.id);
+
+          let badgeHtml = '<span class="status-badge verified"><i class="fas fa-check"></i> Xin Tích Xanh</span>';
+          if (r.badge_type === 'oa_update' || r.request_type === 'oa_info_update') {
+            badgeHtml = '<span class="status-badge oa"><i class="fas fa-star"></i> Cập Nhật OA</span>';
+          } else if (isOaReq) {
+            badgeHtml = '<span class="status-badge oa"><i class="fas fa-star"></i> Xin Tích Vàng OA</span>';
+          } else if (isCaptureReq) {
+            badgeHtml = '<span class="status-badge" style="color:#a855f7; background: rgba(168,85,247,0.16);"><i class="fas fa-camera"></i> Xin Quyền Chụp MH</span>';
+          } else if (isReverifyReq) {
+            badgeHtml = '<span class="status-badge verified"><i class="fas fa-rotate"></i> Duyệt Lại Tên</span>';
+          }
+
+          const safeReqId = escapeHtml(r.id);
 
           html += \`
             <div style="background: var(--bg-card); border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
               <div style="display: flex; align-items: center; gap: 14px;">
                 <img src="\${escapeHtml(avatarUrl)}" class="user-avatar-img" style="width: 44px; height: 44px;" alt="avatar">
                 <div>
-                  <div style="display: flex; align-items: center; gap: 8px;">
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <strong style="font-size: 14px;">\${escapeHtml(u.display_name || u.username || 'Người dùng')}</strong>
-                    <span class="user-handle">@\${escapeHtml(u.username || '')}</span>
-                    <span class="status-badge \${isOaReq ? 'oa' : 'verified'}">
-                      \${isOaReq ? '<i class="fas fa-star"></i> Đề xuất OA' : '<i class="fas fa-check"></i> Xin Tích Xanh'}
-                    </span>
+                    <span class="user-handle">@\${escapeHtml(u.username || 'chua_dat_ten')}</span>
+                    \${badgeHtml}
                   </div>
                   <div style="font-size: 12.5px; color: var(--text-secondary); margin-top: 4px;">
                     \${escapeHtml(r.reason || r.note || r.details || 'Yêu cầu xác minh tài khoản chính chủ.')}
@@ -3030,10 +3250,10 @@ export function renderAdminPage(): string {
               </div>
 
               <div style="display: flex; align-items: center; gap: 8px;">
-                <button class="btn-db btn-db-primary btn-db-sm" onclick="reviewRequest('\${r.id}', 'approve', '\${escapeHtml(u.display_name || u.username)}')">
+                <button class="btn-db btn-db-primary btn-db-sm" onclick="reviewRequest('\${safeReqId}', 'approve')">
                   <i class="fas fa-check me-1"></i> Phê Duyệt
                 </button>
-                <button class="btn-db btn-db-danger btn-db-sm" onclick="reviewRequest('\${r.id}', 'reject', '\${escapeHtml(u.display_name || u.username)}')">
+                <button class="btn-db btn-db-danger btn-db-sm" onclick="reviewRequest('\${safeReqId}', 'reject')">
                   <i class="fas fa-times me-1"></i> Từ Chối
                 </button>
               </div>
@@ -3045,28 +3265,32 @@ export function renderAdminPage(): string {
         container.innerHTML = html;
       }
 
-      window.reviewRequest = function(reqId, action, userName) {
+      window.reviewRequest = function(reqId, action) {
+        const reqObj = (store.requests || []).find(item => item.id === reqId) || {};
+        const applicant = reqObj.applicant || reqObj.user || {};
+        const userName = applicant.display_name || applicant.username || 'Người dùng';
         const isApprove = action === 'approve';
         if (isApprove) {
           Swal.fire({
-            title: 'Phê duyệt hồ sơ?',
-            text: 'Cấp huy hiệu xác thực chính thức cho ' + userName,
+            title: 'Phê duyệt yêu cầu?',
+            text: 'Xác nhận phê duyệt hồ sơ của ' + userName,
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Đồng Ý Duyệt',
             cancelButtonText: 'Hủy'
           }).then(async (res) => {
             if (res.isConfirmed) {
-              const data = await safeFetchJson(\`/api/admin/requests/\${reqId}/approve\`, {
+              const data = await safeFetchJson('/api/admin/requests/' + encodeURIComponent(reqId) + '/approve', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
                 body: JSON.stringify({ reason: 'Hồ sơ đạt tiêu chuẩn phê duyệt.' })
               });
               if (data.success) {
-                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1800 });
                 fetchRequests();
+                invalidateAndSyncMetrics(['tong-quan', 'thanh-vien']);
               } else {
-                Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
+                Swal.fire({ icon: 'error', title: 'Lỗi phê duyệt', text: data.error });
               }
             }
           });
@@ -3082,16 +3306,17 @@ export function renderAdminPage(): string {
           }).then(async (res) => {
             if (res.isConfirmed) {
               const reason = res.value || 'Hồ sơ chưa đạt tiêu chuẩn.';
-              const data = await safeFetchJson(\`/api/admin/requests/\${reqId}/reject\`, {
+              const data = await safeFetchJson('/api/admin/requests/' + encodeURIComponent(reqId) + '/reject', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
                 body: JSON.stringify({ reason })
               });
               if (data.success) {
-                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1800 });
                 fetchRequests();
+                invalidateAndSyncMetrics(['tong-quan', 'thanh-vien']);
               } else {
-                Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
+                Swal.fire({ icon: 'error', title: 'Lỗi từ chối', text: data.error });
               }
             }
           });
@@ -3121,10 +3346,11 @@ export function renderAdminPage(): string {
         });
 
         if (data.success && data.groups) {
+          const total = data.pagination?.total ?? data.total ?? 0;
           store.groups = data.groups;
-          store.groupsTotal = data.total || 0;
+          store.groupsTotal = total;
           renderGroupsTable(data.groups);
-          renderGroupsPagination(data.total, page, 20);
+          renderGroupsPagination(total, page, 20);
 
           if (showToast) {
             Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Đã làm mới danh sách nhóm!', showConfirmButton: false, timer: 1200 });
@@ -3145,6 +3371,8 @@ export function renderAdminPage(): string {
 
         let html = '';
         groups.forEach(g => {
+          const creatorLabel = g.creator?.display_name || g.creator?.username || g.created_by || 'Hệ thống';
+          const safeGid = escapeHtml(g.id);
           html += \`
             <tr>
               <td>
@@ -3154,13 +3382,13 @@ export function renderAdminPage(): string {
                   </div>
                   <div>
                     <strong style="font-size: 13.5px;">\${escapeHtml(g.name || 'Nhóm không tên')}</strong>
-                    <div style="font-size: 11.5px; color: var(--text-muted);">Tạo bởi: \${escapeHtml(g.created_by || 'Hệ thống')}</div>
+                    <div style="font-size: 11.5px; color: var(--text-muted);">Tạo bởi: \${escapeHtml(creatorLabel)}</div>
                   </div>
                 </div>
               </td>
               <td>
-                <span class="id-pill" onclick="copyToClipboard('\${g.id}')">
-                  \${g.id.substring(0, 8)}... <i class="fas fa-copy" style="font-size: 10px;"></i>
+                <span class="id-pill" onclick="copyToClipboard('\${safeGid}')">
+                  \${escapeHtml(g.id.substring(0, 8))}... <i class="fas fa-copy" style="font-size: 10px;"></i>
                 </span>
               </td>
               <td>
@@ -3171,10 +3399,10 @@ export function renderAdminPage(): string {
               <td style="font-size: 12.5px; color: var(--text-secondary);">\${formatDate(g.created_at)}</td>
               <td style="text-align: right;">
                 <div class="action-btn-group" style="justify-content: flex-end;">
-                  <button class="btn-icon" onclick="showGroupMembers('\${g.id}', '\${escapeHtml(g.name)}')" title="Xem Danh Sách Thành Viên">
+                  <button class="btn-icon" onclick="showGroupMembers('\${safeGid}')" title="Xem Danh Sách Thành Viên">
                     <i class="fas fa-list"></i>
                   </button>
-                  <button class="btn-icon danger" onclick="confirmDisbandGroup('\${g.id}', '\${escapeHtml(g.name)}')" title="Giải Tán & Xóa Nhóm Vi Phạm">
+                  <button class="btn-icon danger" onclick="confirmDisbandGroup('\${safeGid}')" title="Giải Tán & Xóa Nhóm Vi Phạm">
                     <i class="fas fa-trash"></i>
                   </button>
                 </div>
@@ -3204,7 +3432,9 @@ export function renderAdminPage(): string {
         \`;
       }
 
-      window.showGroupMembers = async function(groupId, groupName) {
+      window.showGroupMembers = async function(groupId) {
+        const gObj = (store.groups || []).find(x => x.id === groupId) || {};
+        const groupName = gObj.name || 'Nhóm chat';
         document.getElementById('modalGroupTitle').innerHTML = '<i class="fas fa-users me-2 text-primary"></i>Thành Viên: ' + escapeHtml(groupName);
         const listTbody = document.getElementById('modalGroupMembersList');
         listTbody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 30px; color: var(--text-muted);"><i class="fas fa-spinner fa-spin me-2"></i> Đang tải thành viên...</td></tr>';
@@ -3212,7 +3442,7 @@ export function renderAdminPage(): string {
         const myModal = new bootstrap.Modal(document.getElementById('modalGroupMembers'));
         myModal.show();
 
-        const data = await safeFetchJson('/api/admin/groups/' + groupId + '/members', {
+        const data = await safeFetchJson('/api/admin/groups/' + encodeURIComponent(groupId) + '/members', {
           headers: { 'Authorization': 'Bearer ' + adminToken }
         });
 
@@ -3224,6 +3454,8 @@ export function renderAdminPage(): string {
           let html = '';
           data.members.forEach(m => {
             const avatarUrl = m.avatar_url || 'https://api.dicebear.com/7.x/identicon/svg?seed=' + m.id;
+            const isLeader = Boolean(m.is_creator || m.is_admin);
+            const subInfo = m.nickname ? ('Biệt danh: ' + escapeHtml(m.nickname)) : (m.joined_at ? formatDate(m.joined_at) : 'Thành viên');
             html += \`
               <tr>
                 <td>
@@ -3235,9 +3467,9 @@ export function renderAdminPage(): string {
                     </div>
                   </div>
                 </td>
-                <td><span class="id-pill" onclick="copyToClipboard('\${m.id}')">\${m.id.substring(0, 8)}...</span></td>
-                <td><span class="status-badge \${m.is_admin ? 'admin' : ''}">\${m.is_admin ? 'Trưởng nhóm' : 'Thành viên'}</span></td>
-                <td style="font-size: 12px; color: var(--text-secondary);">\${formatDate(m.joined_at)}</td>
+                <td><span class="id-pill" onclick="copyToClipboard('\${escapeHtml(m.id)}')">\${escapeHtml(m.id.substring(0, 8))}...</span></td>
+                <td><span class="status-badge \${isLeader ? 'admin' : ''}">\${isLeader ? 'Trưởng nhóm' : 'Thành viên'}</span></td>
+                <td style="font-size: 12px; color: var(--text-secondary);">\${subInfo}</td>
               </tr>
             \`;
           });
@@ -3247,7 +3479,9 @@ export function renderAdminPage(): string {
         }
       };
 
-      window.confirmDisbandGroup = function(groupId, groupName) {
+      window.confirmDisbandGroup = function(groupId) {
+        const gObj = (store.groups || []).find(x => x.id === groupId) || {};
+        const groupName = gObj.name || groupId;
         Swal.fire({
           title: 'Giải tán nhóm này?',
           html: 'Toàn bộ tin nhắn và thành viên trong nhóm <b>' + escapeHtml(groupName) + '</b> sẽ bị xóa khỏi hệ thống.',
@@ -3258,13 +3492,14 @@ export function renderAdminPage(): string {
           confirmButtonColor: '#ef4444'
         }).then(async (res) => {
           if (res.isConfirmed) {
-            const data = await safeFetchJson('/api/admin/groups/' + groupId, {
+            const data = await safeFetchJson('/api/admin/groups/' + encodeURIComponent(groupId), {
               method: 'DELETE',
               headers: { 'Authorization': 'Bearer ' + adminToken }
             });
             if (data.success) {
               Swal.fire({ icon: 'success', title: 'Đã giải tán nhóm', text: data.message });
               fetchGroups(store.groupsPage);
+              invalidateAndSyncMetrics(['tong-quan']);
             } else {
               Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
             }
@@ -3750,6 +3985,7 @@ export function renderAdminPage(): string {
             if (data.success) {
               Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
               fetchPosts();
+              invalidateAndSyncMetrics(['tong-quan']);
             } else {
               Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
             }
@@ -3857,6 +4093,7 @@ export function renderAdminPage(): string {
             if (data.success) {
               Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1200 });
               fetchComments();
+              invalidateAndSyncMetrics(['tong-quan']);
             } else {
               Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
             }
@@ -4036,6 +4273,7 @@ export function renderAdminPage(): string {
               bootstrap.Modal.getInstance(document.getElementById('modalReportDetail'))?.hide();
               Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
               fetchReports();
+              invalidateAndSyncMetrics(['tong-quan', 'thanh-vien', 'bai-viet', 'binh-luan']);
             } else {
               Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
             }
@@ -4206,6 +4444,137 @@ export function renderAdminPage(): string {
       };
 
       // ==============================================================
+      // 7b. KHO ÂM NHẠC CDN (SYSTEM MUSIC LIBRARY)
+      // ==============================================================
+      window.onSearchMusicDebounced = function() {
+        clearTimeout(searchDebounceTimers.music);
+        searchDebounceTimers.music = setTimeout(() => {
+          fetchMusicLibrary();
+        }, 250);
+      };
+
+      async function fetchMusicLibrary(showToast = false) {
+        const tbody = document.getElementById('music-table-body');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px; color: var(--text-muted);"><i class="fas fa-spinner fa-spin me-2"></i> Đang tải kho nhạc...</td></tr>';
+
+        const q = (document.getElementById('music-search-input')?.value || '').trim();
+        let url = '/api/admin/music';
+        if (q) url += '?q=' + encodeURIComponent(q);
+
+        const data = await safeFetchJson(url, {
+          headers: { 'Authorization': 'Bearer ' + adminToken }
+        });
+
+        if (data.success) {
+          store.musicTracks = data.tracks || [];
+          renderMusicTable(store.musicTracks);
+          if (showToast) {
+            Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Đã làm mới kho nhạc!', showConfirmButton: false, timer: 1200 });
+          }
+        } else {
+          if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px; color: var(--danger);">Lỗi tải kho nhạc: ' + escapeHtml(data.error) + '</td></tr>';
+        }
+      }
+
+      function renderMusicTable(tracks) {
+        const tbody = document.getElementById('music-table-body');
+        if (!tbody) return;
+        if (!tracks || tracks.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px; color: var(--text-muted);">Chưa có bài hát nào trong kho nhạc.</td></tr>';
+          return;
+        }
+        let html = '';
+        tracks.forEach(t => {
+          const safeId = escapeHtml(t.id);
+          html += \`
+            <tr>
+              <td>
+                <div style="font-weight: 600; font-size: 13.5px;">\${escapeHtml(t.title)}</div>
+                <div style="font-size: 12px; color: var(--text-muted);">\${escapeHtml(t.artist || 'Nghệ sĩ chưa rõ')}</div>
+                <audio controls preload="none" src="\${escapeHtml(t.audio_url)}" style="height: 28px; margin-top: 6px; max-width: 240px;"></audio>
+              </td>
+              <td>
+                <span class="status-badge \${t.is_system ? 'oa' : 'verified'}">\${t.is_system ? 'Kho Hệ Thống' : 'Thành Viên Tải'}</span>
+              </td>
+              <td style="font-family: var(--font-mono);">\${Number(t.play_count || 0)}</td>
+              <td style="font-size: 12px; color: var(--text-secondary);">\${formatDate(t.created_at)}</td>
+              <td style="text-align: right;">
+                <button class="btn-icon danger" onclick="deleteMusicTrack('\${safeId}')" title="Xóa khỏi kho nhạc">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </td>
+            </tr>
+          \`;
+        });
+        tbody.innerHTML = html;
+      }
+
+      window.openAddMusicModal = function() {
+        Swal.fire({
+          title: 'Thêm Nhạc Vào Kho Dorabox CDN',
+          html: '<div style="text-align: left; font-size: 13px;">' +
+            '<label style="font-weight: 600; display: block; margin-bottom: 4px;">Tên bài hát *</label>' +
+            '<input id="swal-music-title" class="swal2-input" placeholder="VD: Giai Điệu Dorabox" style="width: 100%; margin: 0 0 10px 0;">' +
+            '<label style="font-weight: 600; display: block; margin-bottom: 4px;">Nghệ sĩ / Nguồn</label>' +
+            '<input id="swal-music-artist" class="swal2-input" placeholder="VD: Dorabox Official" style="width: 100%; margin: 0 0 10px 0;">' +
+            '<label style="font-weight: 600; display: block; margin-bottom: 4px;">Link file âm thanh (.mp3, .m4a...) *</label>' +
+            '<input id="swal-music-url" class="swal2-input" placeholder="https://doraboxcdn.zpiltk.io.vn/music/..." style="width: 100%; margin: 0;">' +
+          '</div>',
+          showCancelButton: true,
+          confirmButtonText: 'Thêm Vào Kho',
+          cancelButtonText: 'Hủy',
+          preConfirm: () => {
+            const title = document.getElementById('swal-music-title').value.trim();
+            const artist = document.getElementById('swal-music-artist').value.trim();
+            const audioUrl = document.getElementById('swal-music-url').value.trim();
+            if (!title || !audioUrl) {
+              Swal.showValidationMessage('Vui lòng nhập đầy đủ Tên bài hát và URL âm thanh!');
+              return false;
+            }
+            return { title, artist, audioUrl };
+          }
+        }).then(async (res) => {
+          if (res.isConfirmed && res.value) {
+            const data = await safeFetchJson('/api/admin/music', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
+              body: JSON.stringify({ ...res.value, isSystem: true })
+            });
+            if (data.success) {
+              Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1500 });
+              fetchMusicLibrary();
+            } else {
+              Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
+            }
+          }
+        });
+      };
+
+      window.deleteMusicTrack = function(trackId) {
+        Swal.fire({
+          title: 'Xóa bài hát khỏi kho nhạc?',
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonText: 'Xóa Ngay',
+          cancelButtonText: 'Hủy',
+          confirmButtonColor: '#ef4444'
+        }).then(async (res) => {
+          if (res.isConfirmed) {
+            const data = await safeFetchJson('/api/admin/music/' + encodeURIComponent(trackId), {
+              method: 'DELETE',
+              headers: { 'Authorization': 'Bearer ' + adminToken }
+            });
+            if (data.success) {
+              Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1200 });
+              fetchMusicLibrary();
+            } else {
+              Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
+            }
+          }
+        });
+      };
+
+      // ==============================================================
       // COMMAND PALETTE (CTRL+K)
       // ==============================================================
       let cmdItems = [
@@ -4216,6 +4585,7 @@ export function renderAdminPage(): string {
         { title: 'Tên Người Dùng Cấm & Bảo Lưu', icon: 'fa-ban', action: () => switchTab('ten-cam') },
         { title: 'Kiểm Duyệt Bài Viết Feed', icon: 'fa-newspaper', action: () => switchTab('bai-viet') },
         { title: 'Kiểm Duyệt Bình Luận', icon: 'fa-comment-dots', action: () => switchTab('binh-luan') },
+        { title: 'Kho Âm Nhạc Dorabox CDN', icon: 'fa-music', action: () => switchTab('kho-nhac') },
         { title: 'Xử Lý Báo Cáo Vi Phạm', icon: 'fa-flag', action: () => switchTab('bao-cao') },
         { title: 'Phát Thông Báo Đẩy FCM', icon: 'fa-paper-plane', action: () => switchTab('phat-thong-bao') },
         { title: 'Bảo Mật & Nhật Ký Audit', icon: 'fa-shield-halved', action: () => switchTab('bao-mat-audit') },

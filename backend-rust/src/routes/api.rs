@@ -29,8 +29,8 @@ pub struct AppState {
 pub async fn landing_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let (posts, profiles) = state.supabase.get_landing_showcase().await;
     let html = render_landing_page(
-        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.0.0.apk",
-        "3.0.0",
+        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk",
+        "3.1.2",
         &posts,
         &profiles,
     );
@@ -236,46 +236,75 @@ pub async fn health_handler() -> impl IntoResponse {
     Json(json!({
         "platform": "Dorabox Rust API",
         "status": "online",
-        "version": "3.0.0",
+        "version": "3.1.2",
         "engine": "Axum / Tokio / Rust 2024",
     }))
 }
 
-pub async fn app_version_handler() -> impl IntoResponse {
+pub async fn app_version_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let feed_cfg = state.supabase.get_system_config("feed_config").await;
+    let shuffle = feed_cfg
+        .as_ref()
+        .and_then(|v| v.get("shuffle_enabled").or_else(|| v.get("shuffleEnabled")).and_then(|b| b.as_bool()))
+        .unwrap_or(true);
+
     (
-        [(header::CACHE_CONTROL, "public, s-maxage=60, stale-while-revalidate=300")],
+        [(header::CACHE_CONTROL, "public, s-maxage=30, stale-while-revalidate=120")],
         Json(json!({
-            "latest_version": "3.0.0",
-            "build_number": 37,
-            "feed_shuffle_enabled": false,
-            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.0.0.apk",
-            "ios_url": "https://dorabox.app/ios",
+            "latest_version": "3.1.2",
+            "build_number": 38,
+            "feed_shuffle_enabled": shuffle,
+            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk",
             "force_update": false,
             "changelog": [
-                "🚀 Nâng cấp Dorabox lên thế hệ 3.0.0 với Package Name chính thức com.tinelfi.dorabox.",
-                "⚡ Chuyển đổi toàn diện Backend sang Rust siêu tốc, an toàn bộ nhớ và chịu tải tối đa.",
-                "🔔 Sửa triệt để lỗi thông báo đẩy FCM: Tự động phát chuông và hiển thị thông báo tức thì.",
-                "✨ Giữ nguyên vị trí cuộn 120 FPS khi tương tác trên bảng tin.",
-                "🌐 Đồng bộ toàn diện hệ thống máy chủ zpiltk.io.vn và Firebase mcn-tinelfi-dorabox."
+                "🛡️ Tính năng Khóa trang cá nhân: Ẩn bài viết, tiểu sử, theo dõi & chặn zoom/lưu ảnh.",
+                "🔐 Chặn lưu ảnh bìa và khóa chụp/quay màn hình mặc định (chỉ mở cho tài khoản được Admin duyệt).",
+                "🎵 Kho Âm Nhạc CDN & Thư Viện Máy Android siêu tốc 0ms.",
+                "🎬 Chỉnh sửa bài viết hỗ trợ Video và sửa lỗi Back màn hình đen Android.",
+                "🌐 Đồng bộ toàn diện Dorabox Backend Node + Rust v3.1.2."
             ]
         })),
     )
 }
 
-pub async fn maintenance_handler() -> impl IntoResponse {
-    Json(json!({
-        "success": true,
-        "maintenance": {
-            "is_maintenance": false,
-            "message": ""
-        }
-    }))
+pub async fn maintenance_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let cfg = state.supabase.get_system_config("maintenance_mode").await;
+    let enabled = cfg.as_ref().and_then(|v| v.get("enabled")).and_then(|b| b.as_bool()).unwrap_or(false);
+    let title = cfg
+        .as_ref()
+        .and_then(|v| v.get("title"))
+        .and_then(|s| s.as_str())
+        .unwrap_or("Dorabox đang bảo trì hệ thống");
+    let message = cfg
+        .as_ref()
+        .and_then(|v| v.get("message"))
+        .and_then(|s| s.as_str())
+        .unwrap_or("");
+    let estimated_end = cfg.as_ref().and_then(|v| v.get("estimated_end")).cloned().unwrap_or(Value::Null);
+
+    (
+        [(header::CACHE_CONTROL, "public, s-maxage=15, stale-while-revalidate=60")],
+        Json(json!({
+            "success": true,
+            "maintenance": {
+                "enabled": enabled,
+                "title": title,
+                "message": message,
+                "estimated_end": estimated_end
+            }
+        })),
+    )
 }
 
-pub async fn feed_config_handler() -> impl IntoResponse {
+pub async fn feed_config_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let cfg = state.supabase.get_system_config("feed_config").await;
+    let shuffle = cfg
+        .as_ref()
+        .and_then(|v| v.get("shuffle_enabled").or_else(|| v.get("shuffleEnabled")).and_then(|b| b.as_bool()))
+        .unwrap_or(true);
     Json(json!({
         "success": true,
-        "shuffle_enabled": false
+        "shuffle_enabled": shuffle
     }))
 }
 
@@ -548,5 +577,94 @@ pub async fn delete_comment_handler(
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "error": e })),
         ),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct MusicQuery {
+    pub q: Option<String>,
+}
+
+pub async fn list_music_handler(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<MusicQuery>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer ").or_else(|| h.strip_prefix("bearer ")))
+        .unwrap_or("");
+
+    let user_id = if !token.is_empty() {
+        state.supabase.get_user_from_token(token).await.ok().map(|u| u.id)
+    } else {
+        None
+    };
+
+    match state.supabase.list_music_tracks(user_id.as_deref(), query.q.as_deref()).await {
+        Ok(tracks) => (StatusCode::OK, Json(json!({ "success": true, "tracks": tracks }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct CreateMusicRequest {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    #[serde(rename = "audioUrl")]
+    pub audio_url_camel: Option<String>,
+    pub audio_url: Option<String>,
+    #[serde(rename = "durationSeconds")]
+    pub duration_camel: Option<i64>,
+    pub duration_seconds: Option<i64>,
+    #[serde(rename = "fileSize")]
+    pub file_size_camel: Option<i64>,
+    pub file_size: Option<i64>,
+}
+
+pub async fn create_music_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<CreateMusicRequest>,
+) -> impl IntoResponse {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer ").or_else(|| h.strip_prefix("bearer ")))
+        .unwrap_or("");
+
+    if token.is_empty() {
+        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Missing Bearer token" })));
+    }
+
+    let user = match state.supabase.get_user_from_token(token).await {
+        Ok(u) => u,
+        Err(_) => return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "Phiên đăng nhập không hợp lệ" }))),
+    };
+
+    let audio_url = body.audio_url_camel.or(body.audio_url).unwrap_or_default().trim().to_string();
+    if audio_url.is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Thiếu audioUrl" })));
+    }
+
+    let title = body.title.unwrap_or_else(|| "Âm thanh Dorabox".to_string()).trim().to_string();
+    let artist = body.artist.unwrap_or_default().trim().to_string();
+    let duration = body.duration_camel.or(body.duration_seconds).unwrap_or(0).max(0);
+    let file_size = body.file_size_camel.or(body.file_size).unwrap_or(0).max(0);
+
+    let payload = json!({
+        "title": if title.is_empty() { "Âm thanh Dorabox" } else { &title },
+        "artist": artist,
+        "audio_url": audio_url,
+        "duration_seconds": duration,
+        "file_size": file_size,
+        "uploaded_by": user.id,
+        "is_system": false
+    });
+
+    match state.supabase.insert_music_track(&payload).await {
+        Ok(track) => (StatusCode::OK, Json(json!({ "success": true, "track": track }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
     }
 }
