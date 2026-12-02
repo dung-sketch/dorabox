@@ -18,8 +18,58 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 4000;
 
+const LATEST_APP_VERSION = '3.1.3';
+const LATEST_APP_BUILD = 39;
+const MIN_SUPPORTED_VERSION = '3.1.3';
+const MIN_SUPPORTED_BUILD = 39;
+const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.3.apk';
+
+function extractClientBuild(req: express.Request): number {
+  const rawHeader = req.headers['x-dorabox-build'];
+  const headerStr = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  const queryStr = req.query?.b ?? req.query?.build;
+  const n = Number(headerStr ?? queryStr ?? 0);
+  return Number.isFinite(n) ? Math.floor(n) : 0;
+}
+
 app.use(cors());
 app.use(express.json());
+
+// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 3.1.3 / build < 39)
+app.use((req, res, next) => {
+  const pathOnly = (req.path || req.url || '').split('?')[0].toLowerCase();
+  if (!pathOnly.startsWith('/api/')) return next();
+
+  const isExempt =
+    pathOnly === '/api/health' ||
+    pathOnly === '/api/app-version' ||
+    pathOnly === '/api/system/maintenance' ||
+    pathOnly === '/api/maintenance' ||
+    pathOnly.startsWith('/api/admin') ||
+    pathOnly.startsWith('/api/dorabox@') ||
+    pathOnly.startsWith('/api/dorabox%40');
+
+  if (isExempt) return next();
+
+  const rawHeader = req.headers['x-dorabox-build'];
+  const headerStr = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  const clientBuild = Number(headerStr || 0);
+
+  if (!Number.isFinite(clientBuild) || Math.floor(clientBuild) < MIN_SUPPORTED_BUILD) {
+    return res.status(426).json({
+      success: false,
+      code: 'APP_UPDATE_REQUIRED',
+      error: `Phiên bản này đã ngừng hỗ trợ. Vui lòng cập nhật lên Dorabox v${LATEST_APP_VERSION} để tiếp tục sử dụng.`,
+      latest_version: LATEST_APP_VERSION,
+      min_version: MIN_SUPPORTED_VERSION,
+      min_supported_build: MIN_SUPPORTED_BUILD,
+      build_number: LATEST_APP_BUILD,
+      apk_url: LATEST_APK_URL,
+    });
+  }
+
+  return next();
+});
 
 const ADMIN_PORTAL_PATH = (process.env.ADMIN_PORTAL_PATH || '/dorabox@dungkito.com').trim();
 
@@ -58,8 +108,8 @@ app.get('/watch', (req, res) => {
 app.get(['/p/:id', '/post/:id'], async (req, res) => {
   const postId = req.params.id ? String(req.params.id).trim() : '';
   const host = req.get('host') || 'www.zpiltk.io.vn';
-  const apkUrl = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk';
-  const version = '3.1.2';
+  const apkUrl = LATEST_APK_URL;
+  const version = LATEST_APP_VERSION;
 
   if (!postId) {
     return res.status(404).send(renderPostPreviewPage(null, { notFound: true, host, apkUrl, version }));
@@ -194,16 +244,16 @@ app.get('/', async (req, res) => {
 
   res.send(
     renderLandingPage({
-      latestVersion: '3.1.2',
-      buildNumber: 38,
-      apkUrl: 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk',
+      latestVersion: LATEST_APP_VERSION,
+      buildNumber: LATEST_APP_BUILD,
+      apkUrl: LATEST_APK_URL,
       realPosts,
       oaProfiles,
       changelog: [
-        'Tính năng Khóa trang cá nhân & Chặn lưu ảnh bìa.',
-        'Khóa chụp/quay màn hình mặc định theo phân quyền Admin.',
-        'Kho Âm Nhạc Backend CDN & Upload siêu tốc trên Android.',
-        'Chỉnh sửa bài viết hỗ trợ Video và sửa lỗi Back màn hình đen.'
+        'Khóa trang cá nhân nâng cao: Làm mờ toàn bộ ảnh bìa & ảnh đại diện với người xem khác.',
+        'Lá chắn bảo vệ màn hình: Phủ đen, làm mờ & đóng băng khi phát hiện quay/chụp/chiếu màn hình và hỗ trợ thử nghiệm Camera trước.',
+        'Trải nghiệm âm nhạc tinh gọn, nhanh chóng khi đăng bài viết hoặc D-Note.',
+        'Giao diện trò chuyện gọn gàng và chỉ hoạt động trên phiên bản mới nhất.'
       ]
     })
   );
@@ -364,34 +414,53 @@ app.get('/api/health', (req, res) => {
   res.json({
     platform: 'Dorabox API',
     status: 'online',
-    version: '3.1.2',
+    version: LATEST_APP_VERSION,
+    build_number: LATEST_APP_BUILD,
+    min_supported_build: MIN_SUPPORTED_BUILD,
     timestamp: new Date().toISOString(),
   });
 });
 
-// App Version & OTA Update Check v3.1.2 (Edge Caching 30s)
+// App Version & Force Update Check v3.1.3 (Edge Caching 15s)
 app.get('/api/app-version', async (req, res) => {
-  res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120');
+  res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
   const feedCfg = await getFeedConfigState();
   res.json({
-    latest_version: '3.1.2',
-    build_number: 38,
+    latest_version: LATEST_APP_VERSION,
+    build_number: LATEST_APP_BUILD,
+    min_supported_version: MIN_SUPPORTED_VERSION,
+    min_supported_build: MIN_SUPPORTED_BUILD,
     feed_shuffle_enabled: feedCfg.shuffle_enabled,
-    apk_url: 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk',
-    force_update: false,
+    apk_url: LATEST_APK_URL,
+    force_update: true,
     changelog: [
-      '🛡️ Tính năng Khóa trang cá nhân: Ẩn bài viết, tiểu sử, theo dõi & chặn zoom/lưu ảnh.',
-      '🔐 Chặn lưu ảnh bìa và khóa chụp/quay màn hình mặc định (chỉ mở cho tài khoản được Admin duyệt).',
-      '🎵 Kho Âm Nhạc CDN & Thư Viện Máy Android siêu tốc 0ms cho Bài viết và D-Note.',
-      '🎬 Chỉnh sửa bài viết hỗ trợ đầy đủ Video, bộ đếm ảnh góc trên gọn nhẹ.',
-      '⚡ Sửa lỗi Back màn hình đen trên Android và thông báo tin nhắn đã đọc lặp lại.'
+      '🛡️ Khóa trang cá nhân nâng cao: Làm mờ toàn bộ ảnh bìa & ảnh đại diện và ẩn nội dung với người khác.',
+      '🔒 Lá chắn bảo vệ màn hình: Tự động phủ đen, làm mờ & đóng băng thao tác khi phát hiện chụp/quay/chiếu màn hình và hỗ trợ thử nghiệm Camera trước.',
+      '🎵 Trải nghiệm Âm nhạc tinh gọn khi đăng bài, chỉnh sửa bài viết hoặc D-Note.',
+      '💬 Tinh giản giao diện trò chuyện, bỏ bong bóng nổi và tối ưu hiệu năng.'
     ]
   });
 });
 
-// Kiểm tra trạng thái bảo trì hệ thống thời gian thực (Public System Maintenance Check - Edge Caching 15s)
+// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 39)
 app.get(['/api/system/maintenance', '/api/maintenance'], async (req, res) => {
-  res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
+  res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+  const clientBuild = extractClientBuild(req);
+  if (clientBuild < MIN_SUPPORTED_BUILD) {
+    return res.json({
+      success: true,
+      maintenance: {
+        enabled: true,
+        force_update: true,
+        title: 'Phiên bản Dorabox này đã ngừng hỗ trợ',
+        message: `Toàn bộ phiên bản cũ đã bị vô hiệu hóa để nâng cao bảo mật. Vui lòng cập nhật lên Dorabox v${LATEST_APP_VERSION} để tiếp tục sử dụng: ${LATEST_APK_URL}`,
+        latest_version: LATEST_APP_VERSION,
+        apk_url: LATEST_APK_URL,
+        estimated_end: null,
+      },
+    });
+  }
+
   const maintenance = await getMaintenanceConfigState();
   res.json({
     success: true,

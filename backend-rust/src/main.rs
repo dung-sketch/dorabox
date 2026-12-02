@@ -14,11 +14,56 @@ use crate::routes::api::{
 };
 use crate::services::fcm::FcmService;
 use crate::services::supabase::SupabaseService;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
-use axum::Router;
+use axum::{Json, Router};
 use reqwest::Client;
+use serde_json::json;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
+
+const MIN_SUPPORTED_BUILD: i64 = 39;
+
+async fn enforce_client_version(req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_lowercase();
+    if path.starts_with("/api/") {
+        let is_exempt = path == "/api/health"
+            || path == "/api/app-version"
+            || path == "/api/system/maintenance"
+            || path == "/api/maintenance"
+            || path.starts_with("/api/admin")
+            || path.starts_with("/api/dorabox");
+        if !is_exempt {
+            let build_num = req
+                .headers()
+                .get("x-dorabox-build")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .unwrap_or(0);
+
+            if build_num < MIN_SUPPORTED_BUILD {
+                return (
+                    StatusCode::UPGRADE_REQUIRED,
+                    Json(json!({
+                        "success": false,
+                        "code": "APP_UPDATE_REQUIRED",
+                        "error": "Phiên bản này đã ngừng hỗ trợ. Vui lòng cập nhật lên Dorabox v3.1.3 để tiếp tục sử dụng.",
+                        "latest_version": "3.1.3",
+                        "min_version": "3.1.3",
+                        "min_supported_build": MIN_SUPPORTED_BUILD,
+                        "build_number": 39,
+                        "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.3.apk"
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+    next.run(req).await
+}
 
 #[tokio::main]
 async fn main() {
@@ -77,13 +122,14 @@ async fn main() {
         .route("/api/music", get(list_music_handler).post(create_music_handler))
         // Comments
         .route("/api/user/comments/:id", delete(delete_comment_handler))
+        .layer(middleware::from_fn(enforce_client_version))
         .layer(CorsLayer::permissive())
         .with_state(state);
 
     let addr = format!("0.0.0.0:{}", port);
     println!("🦀 ===============================================");
     println!("🚀 Dorabox Rust Server running at http://{}", addr);
-    println!("📦 Version: 3.1.2 | High Performance Async Axum");
+    println!("📦 Version: 3.1.3 | High Performance Async Axum");
     println!("🦀 ===============================================");
 
     let listener = tokio::net::TcpListener::bind(&addr)

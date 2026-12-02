@@ -29,8 +29,8 @@ pub struct AppState {
 pub async fn landing_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let (posts, profiles) = state.supabase.get_landing_showcase().await;
     let html = render_landing_page(
-        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk",
-        "3.1.2",
+        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.3.apk",
+        "3.1.3",
         &posts,
         &profiles,
     );
@@ -223,7 +223,9 @@ pub async fn health_handler() -> impl IntoResponse {
     Json(json!({
         "platform": "Dorabox Rust API",
         "status": "online",
-        "version": "3.1.2",
+        "version": "3.1.3",
+        "build_number": 39,
+        "min_supported_build": 39,
         "engine": "Axum / Tokio / Rust 2024",
     }))
 }
@@ -236,25 +238,60 @@ pub async fn app_version_handler(State(state): State<Arc<AppState>>) -> impl Int
         .unwrap_or(true);
 
     (
-        [(header::CACHE_CONTROL, "public, s-maxage=30, stale-while-revalidate=120")],
+        [(header::CACHE_CONTROL, "public, s-maxage=15, stale-while-revalidate=60")],
         Json(json!({
-            "latest_version": "3.1.2",
-            "build_number": 38,
+            "latest_version": "3.1.3",
+            "build_number": 39,
+            "min_supported_version": "3.1.3",
+            "min_supported_build": 39,
             "feed_shuffle_enabled": shuffle,
-            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk",
-            "force_update": false,
+            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.3.apk",
+            "force_update": true,
             "changelog": [
-                "🛡️ Tính năng Khóa trang cá nhân: Ẩn bài viết, tiểu sử, theo dõi & chặn zoom/lưu ảnh.",
-                "🔐 Chặn lưu ảnh bìa và khóa chụp/quay màn hình mặc định (chỉ mở cho tài khoản được Admin duyệt).",
-                "🎵 Kho Âm Nhạc CDN & Thư Viện Máy Android siêu tốc 0ms.",
-                "🎬 Chỉnh sửa bài viết hỗ trợ Video và sửa lỗi Back màn hình đen Android.",
-                "🌐 Đồng bộ toàn diện Dorabox Backend Node + Rust v3.1.2."
+                "🛡️ Khóa trang cá nhân nâng cao: Làm mờ toàn bộ ảnh bìa & ảnh đại diện và ẩn nội dung với người khác.",
+                "🔒 Lá chắn bảo vệ màn hình: Tự động phủ đen, làm mờ & đóng băng thao tác khi phát hiện chụp/quay/chiếu màn hình và hỗ trợ thử nghiệm Camera trước.",
+                "🎵 Trải nghiệm Âm nhạc tinh gọn khi đăng bài, chỉnh sửa bài viết hoặc D-Note.",
+                "💬 Tinh giản giao diện trò chuyện, bỏ bong bóng nổi và tối ưu hiệu năng."
             ]
         })),
     )
 }
 
-pub async fn maintenance_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+#[derive(Deserialize)]
+pub struct MaintenanceQuery {
+    pub b: Option<i64>,
+    pub build: Option<i64>,
+}
+
+pub async fn maintenance_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(query): Query<MaintenanceQuery>,
+) -> impl IntoResponse {
+    let header_build = headers
+        .get("x-dorabox-build")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<i64>().ok());
+    let effective_build = header_build.or(query.b).or(query.build).unwrap_or(0);
+
+    if effective_build < 39 {
+        return (
+            [(header::CACHE_CONTROL, "private, no-store, no-cache, must-revalidate")],
+            Json(json!({
+                "success": true,
+                "maintenance": {
+                    "enabled": true,
+                    "force_update": true,
+                    "title": "Phiên bản Dorabox này đã ngừng hỗ trợ",
+                    "message": "Toàn bộ phiên bản cũ đã bị vô hiệu hóa để nâng cao bảo mật. Vui lòng cập nhật lên Dorabox v3.1.3 để tiếp tục sử dụng: https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.3.apk",
+                    "latest_version": "3.1.3",
+                    "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.3.apk",
+                    "estimated_end": Value::Null
+                }
+            })),
+        );
+    }
+
     let cfg = state.supabase.get_system_config("maintenance_mode").await;
     let enabled = cfg.as_ref().and_then(|v| v.get("enabled")).and_then(|b| b.as_bool()).unwrap_or(false);
     let title = cfg
@@ -270,7 +307,7 @@ pub async fn maintenance_handler(State(state): State<Arc<AppState>>) -> impl Int
     let estimated_end = cfg.as_ref().and_then(|v| v.get("estimated_end")).cloned().unwrap_or(Value::Null);
 
     (
-        [(header::CACHE_CONTROL, "public, s-maxage=15, stale-while-revalidate=60")],
+        [(header::CACHE_CONTROL, "private, no-store, no-cache, must-revalidate")],
         Json(json!({
             "success": true,
             "maintenance": {

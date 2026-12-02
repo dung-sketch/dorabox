@@ -37,8 +37,8 @@ function formatMockTime(dateStr?: string): string {
 }
 
 export function renderLandingPage(config: LandingPageConfig): string {
-  const version = config.latestVersion || '3.1.2';
-  const apkUrl = config.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk';
+  const version = config.latestVersion || '3.1.3';
+  const apkUrl = config.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.3.apk';
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(apkUrl)}&color=0066FF&bgcolor=FFFFFF`;
 
   const doraboxProfile = (config.oaProfiles || []).find((p: any) => p.username === 'dorabox');
@@ -115,7 +115,7 @@ export function renderLandingPage(config: LandingPageConfig): string {
     : `
       ${renderMockPost({
         id: '56f5fdaf-6241-469f-a975-314387db03a1',
-        content: 'Phiên bản Dorabox 3.1.2 tối ưu hóa riêng cho Android đã sẵn sàng: Khóa trang cá nhân, bảo vệ chống chụp/quay màn hình theo phân quyền Admin, Kho Âm Nhạc CDN siêu tốc và chỉnh sửa bài viết hỗ trợ Video.',
+        content: 'Phiên bản Dorabox 3.1.3 tối ưu hóa riêng cho Android đã sẵn sàng: Khóa trang cá nhân làm mờ toàn diện ảnh đại diện & ảnh bìa, lá chắn bảo vệ màn hình chống chụp lén và trải nghiệm âm nhạc mượt mà.',
         likes_count: 0,
         comments_count: 0,
         created_at: '2026-11-11T08:47:45.081111+00:00',
