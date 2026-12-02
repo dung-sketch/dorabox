@@ -38,7 +38,7 @@ pub fn extract_r2_key(url_or_key: &str, bucket_name: &str) -> Option<String> {
     }
 
     let clean_lower = clean.to_lowercase();
-    for prefix in &["posts/", "chat/", "avatars/", "covers/"] {
+    for prefix in &["posts/", "chat/", "avatars/", "covers/", "audio/", "music/"] {
         if clean_lower.starts_with(prefix) {
             return Some(clean.to_string());
         }
@@ -53,7 +53,7 @@ pub fn extract_r2_key(url_or_key: &str, bucket_name: &str) -> Option<String> {
             }
         }
         let path_lower = path.to_lowercase();
-        for prefix in &["posts/", "chat/", "avatars/", "covers/"] {
+        for prefix in &["posts/", "chat/", "avatars/", "covers/", "audio/", "music/"] {
             if path_lower.starts_with(prefix) {
                 return Some(path);
             }

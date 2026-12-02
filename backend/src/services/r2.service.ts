@@ -33,8 +33,8 @@ export function extractR2Key(urlOrKey: string): string | null {
   const clean = urlOrKey.split('?')[0].split('#')[0].trim();
   if (!clean) return null;
 
-  // Nếu đã là relative key chuẩn: posts/..., chat/..., avatars/..., covers/...
-  if (/^(posts|chat|avatars|covers)\//i.test(clean)) {
+  // Nếu đã là relative key chuẩn: posts/..., chat/..., avatars/..., covers/..., audio/..., music/...
+  if (/^(posts|chat|avatars|covers|audio|music)\//i.test(clean)) {
     return clean;
   }
 
@@ -47,12 +47,12 @@ export function extractR2Key(urlOrKey: string): string | null {
       pathname = pathname.slice(R2_BUCKET_NAME.length + 1);
     }
 
-    if (/^(posts|chat|avatars|covers)\//i.test(pathname)) {
+    if (/^(posts|chat|avatars|covers|audio|music)\//i.test(pathname)) {
       return pathname;
     }
   } catch (_) {
     // Regex fallback
-    const match = clean.match(/(posts|chat|avatars|covers)\/.+$/i);
+    const match = clean.match(/(posts|chat|avatars|covers|audio|music)\/.+$/i);
     if (match) return match[0];
   }
 
@@ -158,4 +158,34 @@ export async function generateUploadUrl(
   const publicUrl = `${R2_PUBLIC_URL.replace(/\/$/, '')}/${key}`;
 
   return { uploadUrl, publicUrl, key };
+}
+
+/**
+ * Upload trực tiếp Buffer từ Admin Portal / Server lên Cloudflare R2 (tránh lỗi CORS trên trình duyệt)
+ */
+export async function uploadBufferToR2(options: {
+  buffer: Buffer;
+  folder?: 'posts' | 'avatars' | 'chat' | 'covers' | 'audio' | 'music';
+  userId?: string;
+  contentType?: string;
+  fileExt?: string;
+}): Promise<{ publicUrl: string; key: string }> {
+  const folder = options.folder || 'music';
+  const userId = (options.userId || 'system').replace(/[^a-zA-Z0-9_-]/g, '');
+  const contentType = options.contentType || 'audio/mpeg';
+  const ext = (options.fileExt || 'mp3').toLowerCase().replace(/^\./, '').replace(/[^a-z0-9]/g, '') || 'mp3';
+  const fileHash = crypto.randomBytes(12).toString('hex');
+  const key = `${folder}/${userId}/${Date.now()}-${fileHash}.${ext}`;
+
+  const command = new PutObjectCommand({
+    Bucket: R2_BUCKET_NAME,
+    Key: key,
+    Body: options.buffer,
+    ContentType: contentType,
+    CacheControl: 'public, max-age=31536000, immutable',
+  });
+  await s3Client.send(command);
+
+  const publicUrl = `${R2_PUBLIC_URL.replace(/\/$/, '')}/${key}`;
+  return { publicUrl, key };
 }

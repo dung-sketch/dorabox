@@ -4510,28 +4510,141 @@ export function renderAdminPage(): string {
       }
 
       window.openAddMusicModal = function() {
+        window._pendingMusicDuration = 0;
+        window._pendingMusicSize = 0;
+        window._musicUploadingNow = false;
         Swal.fire({
           title: 'Thêm Nhạc Vào Kho Dorabox CDN',
           html: '<div style="text-align: left; font-size: 13px;">' +
+            '<div style="background: rgba(56,189,248,0.08); border: 1px dashed rgba(56,189,248,0.45); border-radius: 12px; padding: 12px; margin-bottom: 12px;">' +
+              '<label style="font-weight: 700; display: block; margin-bottom: 6px; color: #38bdf8;"><i class="fas fa-cloud-upload-alt me-1"></i> Cách 1: Tải file nhạc từ máy lên CDN</label>' +
+              '<input type="file" id="swal-music-file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" style="width: 100%; font-size: 12.5px; color: var(--text-primary);">' +
+              '<div id="swal-music-upload-status" style="margin-top: 6px; font-size: 12px; color: var(--text-muted);">Chọn file .mp3, .m4a, .wav... sẽ tự động tải lên Cloudflare R2</div>' +
+            '</div>' +
             '<label style="font-weight: 600; display: block; margin-bottom: 4px;">Tên bài hát *</label>' +
             '<input id="swal-music-title" class="swal2-input" placeholder="VD: Giai Điệu Dorabox" style="width: 100%; margin: 0 0 10px 0;">' +
             '<label style="font-weight: 600; display: block; margin-bottom: 4px;">Nghệ sĩ / Nguồn</label>' +
             '<input id="swal-music-artist" class="swal2-input" placeholder="VD: Dorabox Official" style="width: 100%; margin: 0 0 10px 0;">' +
-            '<label style="font-weight: 600; display: block; margin-bottom: 4px;">Link file âm thanh (.mp3, .m4a...) *</label>' +
+            '<label style="font-weight: 600; display: block; margin-bottom: 4px;">Link file âm thanh (tự điền sau khi tải lên, hoặc tự dán link) *</label>' +
             '<input id="swal-music-url" class="swal2-input" placeholder="https://doraboxcdn.zpiltk.io.vn/music/..." style="width: 100%; margin: 0;">' +
           '</div>',
           showCancelButton: true,
           confirmButtonText: 'Thêm Vào Kho',
           cancelButtonText: 'Hủy',
+          didOpen: () => {
+            const fileInput = document.getElementById('swal-music-file');
+            const statusEl = document.getElementById('swal-music-upload-status');
+            const titleEl = document.getElementById('swal-music-title');
+            const urlEl = document.getElementById('swal-music-url');
+            if (!fileInput) return;
+
+            fileInput.addEventListener('change', async (ev) => {
+              const file = ev.target.files && ev.target.files[0];
+              if (!file) return;
+
+              const cleanName = file.name.replace(/\.[a-zA-Z0-9]+$/, '').replace(/[_-]+/g, ' ').trim();
+              if (titleEl && !titleEl.value.trim()) {
+                titleEl.value = cleanName;
+              }
+              window._pendingMusicSize = file.size || 0;
+
+              // Đọc thời lượng bài hát từ metadata trình duyệt
+              try {
+                const objUrl = URL.createObjectURL(file);
+                const audioProbe = new Audio(objUrl);
+                audioProbe.addEventListener('loadedmetadata', () => {
+                  if (isFinite(audioProbe.duration) && audioProbe.duration > 0) {
+                    window._pendingMusicDuration = Math.round(audioProbe.duration);
+                  }
+                  URL.revokeObjectURL(objUrl);
+                });
+              } catch (_) {}
+
+              const ext = (file.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3';
+              const mimeMap = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac', m4a: 'audio/mp4' };
+              const mimeType = file.type || mimeMap[ext] || 'audio/mpeg';
+
+              window._musicUploadingNow = true;
+              if (statusEl) {
+                statusEl.style.color = '#38bdf8';
+                statusEl.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Đang tải "' + cleanName + '" (' + (file.size / (1024 * 1024)).toFixed(2) + ' MB) lên R2 CDN...';
+              }
+
+              try {
+                let publicUrl = '';
+                if (file.size <= 4 * 1024 * 1024) {
+                  // Dưới 4MB: upload thẳng qua API Admin (không bao giờ vướng CORS R2 trên trình duyệt)
+                  const upRes = await fetch('/api/admin/music/upload', {
+                    method: 'POST',
+                    headers: {
+                      'Authorization': 'Bearer ' + adminToken,
+                      'Content-Type': 'application/octet-stream',
+                      'X-File-Ext': ext,
+                      'X-Mime-Type': mimeType
+                    },
+                    body: file
+                  });
+                  const upData = await upRes.json();
+                  if (!upRes.ok || !upData.success) {
+                    throw new Error(upData.error || 'Upload thất bại');
+                  }
+                  publicUrl = upData.publicUrl;
+                } else {
+                  // Trên 4MB: dùng Presigned URL PUT trực tiếp lên Cloudflare R2
+                  const preRes = await fetch('/api/upload/presigned-url', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId: 'system', folder: 'music', contentType: mimeType, fileExt: ext })
+                  });
+                  const preData = await preRes.json();
+                  if (!preRes.ok || !preData.success || !preData.data) {
+                    throw new Error(preData.error || 'Không tạo được Presigned URL');
+                  }
+                  const putRes = await fetch(preData.data.uploadUrl, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': mimeType },
+                    body: file
+                  });
+                  if (!putRes.ok) {
+                    throw new Error('R2 trả về mã ' + putRes.status);
+                  }
+                  publicUrl = preData.data.publicUrl;
+                }
+
+                if (urlEl) urlEl.value = publicUrl;
+                if (statusEl) {
+                  statusEl.style.color = '#10b981';
+                  statusEl.innerHTML = '<i class="fas fa-check-circle me-1"></i> Đã tải xong lên R2 CDN! Kiểm tra lại tên bài hát rồi bấm <strong>Thêm Vào Kho</strong>.';
+                }
+              } catch (err) {
+                if (statusEl) {
+                  statusEl.style.color = '#ef4444';
+                  statusEl.textContent = 'Lỗi tải file: ' + (err.message || err) + (file.size > 4 * 1024 * 1024 ? ' (File > 4MB cần mở CORS PUT trên Cloudflare R2 hoặc chọn file < 4MB)' : '');
+                }
+              } finally {
+                window._musicUploadingNow = false;
+              }
+            });
+          },
           preConfirm: () => {
+            if (window._musicUploadingNow) {
+              Swal.showValidationMessage('Đang tải file âm thanh lên CDN, vui lòng đợi xong...');
+              return false;
+            }
             const title = document.getElementById('swal-music-title').value.trim();
             const artist = document.getElementById('swal-music-artist').value.trim();
             const audioUrl = document.getElementById('swal-music-url').value.trim();
             if (!title || !audioUrl) {
-              Swal.showValidationMessage('Vui lòng nhập đầy đủ Tên bài hát và URL âm thanh!');
+              Swal.showValidationMessage('Vui lòng chọn file nhạc hoặc nhập đầy đủ Tên bài hát và Link âm thanh!');
               return false;
             }
-            return { title, artist, audioUrl };
+            return {
+              title,
+              artist,
+              audioUrl,
+              durationSeconds: window._pendingMusicDuration || 0,
+              fileSize: window._pendingMusicSize || 0
+            };
           }
         }).then(async (res) => {
           if (res.isConfirmed && res.value) {

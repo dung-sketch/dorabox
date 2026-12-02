@@ -56,26 +56,13 @@ pub async fn post_preview_handler(
 
     match state.supabase.get_post_by_id(&post_id).await {
         Ok(Some(post)) => {
-            let author_obj = post.author.as_ref();
-            let is_oa = author_obj
-                .and_then(|a| a.get("is_oa"))
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            let is_public = post.visibility.as_deref().unwrap_or("public") == "public" || is_oa;
-
-            let html = render_post_preview(Some(&post), host, !is_public);
+            // Vô hiệu hóa xem công khai trên trình duyệt: luôn yêu cầu mở bằng ứng dụng Dorabox
+            let html = render_post_preview(Some(&post), host, true);
             (
                 StatusCode::OK,
                 [
                     (header::CONTENT_TYPE, "text/html; charset=utf-8"),
-                    (
-                        header::CACHE_CONTROL,
-                        if is_public {
-                            "public, s-maxage=30, stale-while-revalidate=120"
-                        } else {
-                            "private, no-cache"
-                        },
-                    ),
+                    (header::CACHE_CONTROL, "private, no-store, no-cache"),
                 ],
                 Html(html),
             )

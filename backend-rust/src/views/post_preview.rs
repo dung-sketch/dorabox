@@ -1,7 +1,7 @@
 use super::escape_html;
 use crate::services::supabase::Post;
 
-pub fn render_post_preview(post_opt: Option<&Post>, host: &str, is_restricted: bool) -> String {
+pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: bool) -> String {
     let apk_url = "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.1.2.apk";
 
     let post = match post_opt {
@@ -59,52 +59,17 @@ pub fn render_post_preview(post_opt: Option<&Post>, host: &str, is_restricted: b
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
 
-    let raw_content = post.content.as_deref().unwrap_or("").trim();
-    let content_excerpt = if raw_content.len() > 180 {
-        format!("{}...", &raw_content[..180])
-    } else {
-        raw_content.to_string()
-    };
-
-    let media_list = post.media_urls.clone().unwrap_or_default();
-    let mut image_urls = Vec::new();
-    let mut video_urls = Vec::new();
-
-    for u in &media_list {
-        let u_lower = u.to_lowercase();
-        if u_lower.ends_with(".mp4") || u_lower.ends_with(".mov") || u_lower.ends_with(".webm") {
-            video_urls.push(u.as_str());
-        } else if !u_lower.ends_with(".mp3") && !u_lower.ends_with(".m4a") && !u_lower.ends_with(".wav") {
-            image_urls.push(u.as_str());
-        }
-    }
-
-    let og_image = if !is_restricted && !image_urls.is_empty() {
-        image_urls[0]
-    } else {
-        author_avatar
-    };
-
-    let page_title = if is_restricted {
-        "Bài viết riêng tư - Dorabox".to_string()
-    } else {
-        format!("{}: \"{}\" - Dorabox", author_name, content_excerpt.replace('\n', " "))
-    };
-
-    let og_desc = if is_restricted {
-        "Bài viết này được chia sẻ ở chế độ bảo mật riêng tư trên Dorabox.".to_string()
-    } else if !content_excerpt.is_empty() {
-        content_excerpt.replace('\n', " ")
-    } else {
-        format!("Khám phá bài viết của {} trên Dorabox.", author_name)
-    };
+    let og_image = "https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png";
+    let page_title = "Bài viết trên Dorabox - Yêu cầu ứng dụng".to_string();
+    let og_desc = "Liên kết chia sẻ công khai trên trình duyệt đã được vô hiệu hóa. Vui lòng mở bằng ứng dụng Dorabox.".to_string();
 
     let safe_title = escape_html(&page_title);
     let safe_desc = escape_html(&og_desc);
     let safe_image = escape_html(og_image);
-    let safe_author = escape_html(author_name);
-    let safe_username = escape_html(author_username);
-    let safe_content = escape_html(raw_content).replace('\n', "<br>");
+    let _ = (author_name, author_username, author_avatar, is_oa);
+    let safe_author = "Thành viên Dorabox";
+    let safe_username = "dorabox";
+    let default_logo = "https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png";
 
     format!(
         r#"<!DOCTYPE html>
@@ -166,11 +131,16 @@ pub fn render_post_preview(post_opt: Option<&Post>, host: &str, is_restricted: b
           <div class="author-user">@{}</div>
         </div>
       </div>
-      <div class="post-content">{}</div>
-      <div class="media-preview">
-        {}
+      <div style="text-align:center; padding:24px 12px;">
+        <div style="font-size:38px; margin-bottom:10px;">📱🔒</div>
+        <h2 style="font-size:18px; margin-bottom:8px;">Yêu cầu ứng dụng Dorabox</h2>
+        <p style="font-size:14px; color:var(--text-sub); line-height:1.6; margin-bottom:18px;">
+          Tính năng xem bài viết qua liên kết công khai trên trình duyệt web đã được vô hiệu hóa. Vui lòng mở hoặc tải ứng dụng Dorabox để xem nội dung này.
+        </p>
       </div>
-      <a href="{}" class="btn-app">Mở trong ứng dụng Dorabox</a>
+      {}
+      <a href="dorabox://post/{}" class="btn-app" style="margin-bottom:10px;">Mở trong ứng dụng Dorabox</a>
+      <a href="{}" class="btn-app" style="background:#F1F5F9; color:#0F172A; box-shadow:none;">Tải Dorabox APK</a>
     </div>
   </div>
 </body>
@@ -181,24 +151,18 @@ pub fn render_post_preview(post_opt: Option<&Post>, host: &str, is_restricted: b
         safe_image,
         host,
         post.id,
-        if !video_urls.is_empty() && !is_restricted { "video.other" } else { "article" },
+        "article",
         post.id,
         safe_title,
         safe_desc,
         safe_image,
-        author_avatar,
+        default_logo,
         safe_author,
         safe_author,
-        if is_oa { "<span style='color:#FFB800;'>★ OA</span>" } else { "" },
+        "",
         safe_username,
-        safe_content,
-        if !image_urls.is_empty() {
-            format!("<div class='media-container'><img src='{}' alt='Media' style='-webkit-user-select:none; pointer-events:none;' oncontextmenu='return false;'></div>", image_urls[0])
-        } else if !video_urls.is_empty() {
-            format!("<div class='media-container'><video src='{}' controls controlsList='nodownload' playsinline></video></div>", video_urls[0])
-        } else {
-            String::new()
-        },
+        String::new(),
+        post.id,
         apk_url
     )
 }

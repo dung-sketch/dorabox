@@ -135,41 +135,18 @@ export function renderPostPreviewPage(
 </html>`;
   }
 
-  const author = post.author || {};
-  const authorName = escapeHtml(author.display_name || 'Người dùng Dorabox');
-  const authorUsername = escapeHtml(author.username || 'user');
-  const authorAvatar = author.avatar_url || 'https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png';
-  const isOA = author.is_oa === true || author.account_type === 'oa';
-  const isVerified = author.is_verified === true || isOA || author.is_vip === true;
-  const rawContent = (post.content || '').trim();
-  const contentExcerpt = escapeHtml(rawContent.length > 180 ? rawContent.substring(0, 180) + '...' : rawContent);
+  const defaultLogo = 'https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png';
   const timeFormatted = formatRelativeTime(post.created_at);
+  void isVideoUrl;
+  void isAudioUrl;
+  void extractAudioTitle;
 
-  const mediaList = Array.isArray(post.media_urls) ? post.media_urls : [];
-  const audioUrls = mediaList.filter(isAudioUrl);
-  const visualUrls = mediaList.filter((u) => !isAudioUrl(u));
-  const videoUrls = visualUrls.filter(isVideoUrl);
-  const imageUrls = visualUrls.filter((u) => !isVideoUrl(u));
+  // Vô hiệu hóa hoàn toàn xem công khai trên trình duyệt web: luôn yêu cầu có ứng dụng Dorabox
+  const isRestricted = true;
+  const ogImage = 'https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png';
 
-  const allowDownloadImages = post.allow_download_images !== false;
-  const allowDownloadVideos = post.allow_download_videos !== false;
-  const isRestricted = options.isRestricted || (post.visibility && post.visibility !== 'public' && !isOA);
-
-  // Chọn ảnh thumbnail tốt nhất cho OpenGraph
-  let ogImage = 'https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png';
-  if (!isRestricted && imageUrls.length > 0) {
-    ogImage = imageUrls[0];
-  } else if (authorAvatar) {
-    ogImage = authorAvatar;
-  }
-
-  const pageTitle = isRestricted
-    ? `Bài viết riêng tư - Dorabox`
-    : `${authorName}: "${contentExcerpt.replace(/\n/g, ' ')}" - Dorabox`;
-
-  const ogDesc = isRestricted
-    ? `Bài viết này được chia sẻ ở chế độ bảo mật riêng tư trên Dorabox.`
-    : contentExcerpt.replace(/\n/g, ' ') || `Khám phá bài viết của ${authorName} trên Dorabox.`;
+  const pageTitle = 'Bài viết trên Dorabox - Yêu cầu ứng dụng';
+  const ogDesc = 'Liên kết chia sẻ công khai trên trình duyệt đã được vô hiệu hóa. Bạn cần cài đặt ứng dụng Dorabox để mở và xem nội dung này.';
 
   return `<!DOCTYPE html>
 <html lang="vi">
@@ -184,7 +161,7 @@ export function renderPostPreviewPage(
   <meta property="og:description" content="${escapeHtml(ogDesc)}">
   <meta property="og:image" content="${escapeHtml(ogImage)}">
   <meta property="og:url" content="https://${host}/p/${post.id}">
-  <meta property="og:type" content="${videoUrls.length > 0 && !isRestricted ? 'video.other' : 'article'}">
+  <meta property="og:type" content="article">
   <meta property="al:android:url" content="dorabox://post/${post.id}">
   <meta property="al:android:package" content="com.tinelfi.dorabox">
   <meta property="al:android:app_name" content="Dorabox">
@@ -206,35 +183,7 @@ export function renderPostPreviewPage(
   <meta name="apple-mobile-web-app-title" content="Dorabox">
   <link rel="apple-touch-icon" href="https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png">
 
-  <!-- Schema.org JSON-LD Structured Data -->
-  ${
-    !isRestricted
-      ? `
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "SocialMediaPosting",
-    "headline": "${escapeHtml(contentExcerpt.replace(/\n/g, ' '))}",
-    "articleBody": "${escapeHtml(rawContent.replace(/\n/g, ' '))}",
-    "datePublished": "${post.created_at || new Date().toISOString()}",
-    "image": "${escapeHtml(ogImage)}",
-    "author": {
-      "@type": "Person",
-      "name": "${authorName}",
-      "url": "https://${host}/p/${post.id}"
-    },
-    "publisher": {
-      "@type": "Organization",
-      "name": "Dorabox",
-      "logo": {
-        "@type": "ImageObject",
-        "url": "https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png"
-      }
-    }
-  }
-  </script>`
-      : ''
-  }
+  <!-- Không xuất Schema.org public để bảo vệ quyền riêng tư bài viết (Yêu cầu mở bằng App) -->
 
   <link rel="icon" href="https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -359,18 +308,6 @@ export function renderPostPreviewPage(
         }, 2000);
       }
     });
-
-    ${
-      !allowDownloadImages
-        ? `
-    document.addEventListener('contextmenu', function(e) {
-      if (e.target.tagName === 'IMG') {
-        e.preventDefault();
-      }
-    });
-    `
-        : ''
-    }
   </script>
 </head>
 <body>
@@ -387,84 +324,27 @@ export function renderPostPreviewPage(
     <article class="post-card">
       <div class="post-header">
         <div class="avatar-wrapper">
-          <img src="${escapeHtml(authorAvatar)}" alt="${authorName}" class="author-avatar" onerror="this.src='https://doraboxcdn.zpiltk.io.vn/avatars/f1b9d3fc-6a20-4e56-8de5-7477c0c1a864/avatar.png'">
+          <img src="${defaultLogo}" alt="Dorabox" class="author-avatar">
         </div>
         <div class="author-info">
           <div class="author-name-row">
-            <span class="author-display-name">${authorName}</span>
-            ${isOA ? '<span class="badge-oa">★ OA</span>' : ''}
-            ${!isOA && isVerified ? '<span class="badge-verified">✓</span>' : ''}
+            <span class="author-display-name">Bài viết Dorabox</span>
           </div>
-          <div class="author-sub">@${authorUsername} • ${timeFormatted}</div>
+          <div class="author-sub">Dorabox Social • ${timeFormatted}</div>
         </div>
       </div>
 
-      ${
-        isRestricted
-          ? `
       <div class="restricted-box">
-        <div class="restricted-icon">🔒</div>
-        <div class="restricted-title">Nội dung riêng tư</div>
+        <div class="restricted-icon">📱🔒</div>
+        <div class="restricted-title">Yêu cầu ứng dụng Dorabox</div>
         <div class="restricted-desc">
-          Bài viết này được tác giả cài đặt quyền riêng tư trên Dorabox. Vui lòng mở ứng dụng để xác thực và xem toàn bộ nội dung.
+          Tính năng xem bài viết qua liên kết công khai trên trình duyệt web đã được <strong>vô hiệu hóa</strong>. Bạn phải cài đặt và mở bằng <strong>ứng dụng Dorabox</strong> để xem nội dung này.
         </div>
-        <a href="dorabox://post/${post.id}" class="btn-app" style="display:inline-block; max-width:260px; margin:0 auto;">Mở trong ứng dụng</a>
-      </div>
-      `
-          : `
-      ${rawContent ? `<div class="post-body">${escapeHtml(rawContent)}</div>` : ''}
-
-      ${
-        audioUrls.length > 0
-          ? `
-      <div class="music-pill">
-        <span>🎵</span>
-        <span>${escapeHtml(extractAudioTitle(audioUrls[0]) || 'Giai điệu đính kèm')}</span>
-      </div>
-      `
-          : ''
-      }
-
-      ${
-        visualUrls.length > 0
-          ? `
-      <div class="media-box">
-        ${
-          videoUrls.length > 0
-            ? `
-        <div class="video-container">
-          <video src="${escapeHtml(videoUrls[0])}" controls playsinline preload="metadata" ${!allowDownloadVideos ? 'controlsList="nodownload" oncontextmenu="return false;"' : ''}></video>
+        <div style="display:flex; flex-direction:column; gap:10px; max-width:290px; margin:0 auto;">
+          <a href="intent://post/${post.id}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url=${encodeURIComponent(apkUrl)};end" class="btn-app">Mở trong ứng dụng Dorabox</a>
+          <a href="${apkUrl}" class="btn-apk">Tải Dorabox Android v${escapeHtml(version)}</a>
         </div>
-        `
-            : `
-        <img src="${escapeHtml(imageUrls[0])}" alt="Dorabox Post Media" class="single-image ${!allowDownloadImages ? 'no-download' : ''}" ${!allowDownloadImages ? 'draggable="false"' : ''}>
-        `
-        }
       </div>
-      `
-          : ''
-      }
-
-      ${
-        !allowDownloadImages || !allowDownloadVideos
-          ? `
-      <div class="copyright-tag">
-        <span>🛡️</span>
-        <span>Nội dung đã được tác giả bật chế độ bảo vệ quyền sở hữu</span>
-      </div>
-      `
-          : ''
-      }
-
-      <div class="post-stats">
-        <div class="stats-left">
-          <span>❤️ ${post.likes_count || 0} lượt thích</span>
-          <span>💬 ${post.comments_count || 0} bình luận</span>
-        </div>
-        <div>Dorabox</div>
-      </div>
-      `
-      }
     </article>
   </main>
 

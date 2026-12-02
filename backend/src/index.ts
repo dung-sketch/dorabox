@@ -99,15 +99,13 @@ app.get(['/p/:id', '/post/:id'], async (req, res) => {
       return res.status(404).send(renderPostPreviewPage(null, { notFound: true, host, apkUrl, version }));
     }
 
-    // Kiểm tra quyền riêng tư đồng bộ với Mobile App
+    // Vô hiệu hóa hoàn toàn xem công khai trên trình duyệt: bắt buộc mở qua ứng dụng Dorabox
     const author = Array.isArray(post.author) ? post.author[0] : post.author;
-    const isOA = author?.is_oa === true || author?.account_type === 'oa';
-    const isPublic = !post.visibility || post.visibility === 'public' || isOA;
-
-    // Edge Caching cho bài viết công khai để tối ưu tải
-    if (isPublic) {
-      res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120');
+    if ((author as any)?.is_banned === true || (author as any)?.is_hidden === true) {
+      return res.status(404).send(renderPostPreviewPage(null, { notFound: true, host, apkUrl, version }));
     }
+
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
 
     res.send(
       renderPostPreviewPage(
@@ -116,7 +114,7 @@ app.get(['/p/:id', '/post/:id'], async (req, res) => {
           host,
           apkUrl,
           version,
-          isRestricted: !isPublic,
+          isRestricted: true,
         }
       )
     );

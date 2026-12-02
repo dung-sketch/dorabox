@@ -1,10 +1,10 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import express, { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 dotenv.config();
 import { supabaseAdmin, isServiceRoleConfigured, supabaseKeyRole, formatSupabaseAdminError } from '../services/supabase.service.js';
 import { sendFcmHttpV1Message, getFirebaseProjectId } from '../services/firebase.service.js';
-import { deleteFilesFromR2 } from '../services/r2.service.js';
+import { deleteFilesFromR2, uploadBufferToR2 } from '../services/r2.service.js';
 
 const router = Router();
 
@@ -2140,6 +2140,40 @@ router.get('/music', async (req, res) => {
     return res.status(500).json({ error: formatSupabaseAdminError(err, 'Không thể tải kho âm nhạc') });
   }
 });
+
+router.post(
+  '/music/upload',
+  express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '4500kb' }),
+  async (req: Request, res: Response) => {
+    try {
+      const bodyBuf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (bodyBuf.length === 0) {
+        return res.status(400).json({ error: 'Không nhận được dữ liệu tệp âm thanh.' });
+      }
+      const rawExt = String(req.headers['x-file-ext'] || 'mp3')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '') || 'mp3';
+      const mimeType = String(req.headers['x-mime-type'] || 'audio/mpeg').trim() || 'audio/mpeg';
+
+      const uploaded = await uploadBufferToR2({
+        buffer: bodyBuf,
+        folder: 'music',
+        userId: 'system',
+        contentType: mimeType,
+        fileExt: rawExt,
+      });
+
+      return res.json({
+        success: true,
+        publicUrl: uploaded.publicUrl,
+        key: uploaded.key,
+        fileSize: bodyBuf.length,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Lỗi tải tệp âm thanh lên R2 CDN' });
+    }
+  }
+);
 
 router.post('/music', async (req, res) => {
   try {
