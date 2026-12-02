@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "backend-rust"
-version = "3.4.5"
+version = "3.4.6"
 dependencies = [
  "axum",
  "base64 0.22.1",

@@ -37,8 +37,8 @@ function formatMockTime(dateStr?: string): string {
 }
 
 export function renderLandingPage(config: LandingPageConfig): string {
-  const version = config.latestVersion || '3.4.5';
-  const apkUrl = config.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.5.apk';
+  const version = config.latestVersion || '3.4.6';
+  const apkUrl = config.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.6.apk';
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(apkUrl)}&color=0066FF&bgcolor=FFFFFF`;
 
   const doraboxProfile = (config.oaProfiles || []).find((p: any) => p.username === 'dorabox');
@@ -115,7 +115,7 @@ export function renderLandingPage(config: LandingPageConfig): string {
     : `
       ${renderMockPost({
         id: '56f5fdaf-6241-469f-a975-314387db03a1',
-        content: 'Phiên bản Dorabox 3.4.5 tối ưu hóa hiệu năng toàn diện cho Android đã sẵn sàng: Lướt bảng tin siêu mượt, khóa trang cá nhân làm mờ toàn diện và lá chắn bảo vệ màn hình an toàn tuyệt đối.',
+        content: 'Phiên bản Dorabox 3.4.6 nâng cấp Khóa trang cá nhân (bạn bè vẫn xem được, làm mờ người lạ), Lá chắn Camera chống chụp lén 30 FPS và hiệu năng siêu mượt.',
         likes_count: 0,
         comments_count: 0,
         created_at: '2026-11-11T08:47:45.081111+00:00',

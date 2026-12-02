@@ -15,20 +15,20 @@ async function upload() {
     credentials: { accessKeyId, secretAccessKey },
   });
 
-  let apkPath = path.resolve(__dirname, '../Dorabox-v3.4.5-arm64.apk');
+  let apkPath = path.resolve(__dirname, '../Dorabox-v3.4.6-arm64.apk');
   if (!fs.existsSync(apkPath)) {
-    apkPath = path.resolve(__dirname, '../release/Dorabox-v3.4.5-arm64.apk');
+    apkPath = path.resolve(__dirname, '../release/Dorabox-v3.4.6-arm64.apk');
   }
   console.log('Reading APK file from:', apkPath);
   const fileStat = fs.statSync(apkPath);
   console.log(`APK Size: ${(fileStat.size / (1024 * 1024)).toFixed(2)} MB`);
 
   const targetKeys = [
-    'apk/Dorabox-v3.4.5.apk',
-    'apk/Dorabox-v3.4.5-arm64.apk',
+    'apk/Dorabox-v3.4.6.apk',
+    'apk/Dorabox-v3.4.6-arm64.apk',
     'apk/Dorabox-latest.apk',
-    'apk/Dorabox-v3.1.3.apk',
-    'apk/Dorabox-v3.1.2.apk'
+    'apk/Dorabox-v3.4.5.apk',
+    'apk/Dorabox-v3.1.3.apk'
   ];
 
   for (const key of targetKeys) {
@@ -44,7 +44,7 @@ async function upload() {
     await s3.send(putCommand);
     console.log(`✅ Uploaded to ${key}`);
   }
-  console.log(`Public URL: https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.5.apk`);
+  console.log(`Public URL: https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.6.apk`);
 }
 
 upload().catch((err) => {

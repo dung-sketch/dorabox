@@ -119,7 +119,7 @@ const auditLogsBuffer: SecurityAuditLog[] = [
     eventType: 'admin_login',
     severity: 'info',
     actor: 'system',
-    details: 'Hệ thống bảo vệ Dorabox Security Shield v3.4.5 sẵn sàng.'
+    details: 'Hệ thống bảo vệ Dorabox Security Shield v3.4.6 sẵn sàng.'
   }
 ];
 
@@ -2454,7 +2454,7 @@ export interface MaintenanceConfig {
 export let maintenanceConfigState: MaintenanceConfig = {
   enabled: false,
   title: 'Dorabox đang bảo trì hệ thống',
-  message: 'Hệ thống đang được nâng cấp lên phiên bản V3.4.5 để mang lại trải nghiệm mượt mà và tối ưu nhất. Vui lòng quay lại sau ít phút!',
+  message: 'Hệ thống đang được nâng cấp lên phiên bản V3.4.6 để mang lại trải nghiệm mượt mà và tối ưu nhất. Vui lòng quay lại sau ít phút!',
   estimated_end: null,
   updated_at: new Date().toISOString(),
 };

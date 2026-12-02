@@ -18,11 +18,11 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-const LATEST_APP_VERSION = '3.4.5';
-const LATEST_APP_BUILD = 45;
-const MIN_SUPPORTED_VERSION = '3.4.5';
-const MIN_SUPPORTED_BUILD = 45;
-const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.5.apk';
+const LATEST_APP_VERSION = '3.4.6';
+const LATEST_APP_BUILD = 46;
+const MIN_SUPPORTED_VERSION = '3.4.6';
+const MIN_SUPPORTED_BUILD = 46;
+const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.6.apk';
 
 function extractClientBuild(req: express.Request): number {
   const rawHeader = req.headers['x-dorabox-build'];
@@ -35,7 +35,7 @@ function extractClientBuild(req: express.Request): number {
 app.use(cors());
 app.use(express.json());
 
-// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 3.4.5 / build < 45)
+// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 3.4.6 / build < 46)
 app.use((req, res, next) => {
   const pathOnly = (req.path || req.url || '').split('?')[0].toLowerCase();
   if (!pathOnly.startsWith('/api/')) return next();
@@ -250,10 +250,10 @@ app.get('/', async (req, res) => {
       realPosts,
       oaProfiles,
       changelog: [
-        '⚡ Tối ưu hóa toàn diện hiệu năng & tốc độ lướt bảng tin mượt mà, giảm tối đa giật lag.',
-        '🛡️ Khóa trang cá nhân nâng cao & Lá chắn bảo vệ màn hình hoàn chỉnh trên Dorabox v3.4.5.',
-        '🎵 Kho âm nhạc ổn định, hỗ trợ tải lên bài hát dung lượng lớn mượt mà.',
-        '🔒 Chỉ hoạt động độc quyền trên phiên bản Dorabox v3.4.5 mới nhất.'
+        '🛡️ Khóa trang cá nhân thông minh: Cho phép bạn bè đã kết bạn xem rõ nét trong khi vẫn làm mờ cực đại với người lạ (hoặc chọn khóa tuyệt đối).',
+        '👁️ Lá chắn Camera chống chụp lén 30 FPS: Nâng cấp nhận diện tần số quang học màn hình/camera khác, phản xạ ống kính, thiết bị tiếp cận & nhìn trộm.',
+        '⚡ Tối ưu hóa toàn diện hiệu năng cuộn bảng tin và sửa lỗi tải nhạc Web Admin.',
+        '🔒 Chỉ hoạt động độc quyền trên phiên bản Dorabox v3.4.6 mới nhất.'
       ]
     })
   );
@@ -421,7 +421,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// App Version & Force Update Check v3.4.5 (Edge Caching 15s)
+// App Version & Force Update Check v3.4.6 (Edge Caching 15s)
 app.get('/api/app-version', async (req, res) => {
   res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
   const feedCfg = await getFeedConfigState();
@@ -434,15 +434,15 @@ app.get('/api/app-version', async (req, res) => {
     apk_url: LATEST_APK_URL,
     force_update: true,
     changelog: [
-      '⚡ Tối ưu hiệu năng 120Hz: Lướt bảng tin, trang cá nhân và chuyển tab siêu mượt, giảm giật lag.',
-      '🛡️ Khóa trang cá nhân làm mờ toàn diện & Lá chắn bảo vệ màn hình chống quay/chụp lén.',
-      '🎵 Trải nghiệm Âm nhạc mượt mà khi đăng bài viết, chỉnh sửa hoặc D-Note.',
-      '🔒 Vô hiệu hóa 100% các phiên bản cũ trước v3.4.5 để bảo đảm an toàn hệ thống.'
+      '🛡️ Khóa trang cá nhân linh hoạt: Bạn bè đã kết bạn xem rõ nét, người lạ bị làm mờ ảnh & ẩn bài viết (hoặc khóa tất cả).',
+      '👁️ Nâng cấp Lá chắn Camera chống chụp lén 30 FPS: Phát hiện tần số màn hình/camera máy khác, phản xạ ống kính & thiết bị tiếp cận.',
+      '⚡ Lướt bảng tin & chuyển tab siêu mượt, giảm tối đa giật lag.',
+      '🔒 Vô hiệu hóa 100% các phiên bản cũ trước v3.4.6 để bảo đảm an toàn hệ thống.'
     ]
   });
 });
 
-// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 45)
+// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 46)
 app.get(['/api/system/maintenance', '/api/maintenance'], async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
   const clientBuild = extractClientBuild(req);
