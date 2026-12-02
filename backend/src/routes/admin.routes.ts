@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 import { supabaseAdmin, isServiceRoleConfigured, supabaseKeyRole, formatSupabaseAdminError } from '../services/supabase.service.js';
 import { sendFcmHttpV1Message, getFirebaseProjectId } from '../services/firebase.service.js';
-import { deleteFilesFromR2, uploadBufferToR2 } from '../services/r2.service.js';
+import { deleteFilesFromR2, generateUploadUrl, uploadBufferToR2 } from '../services/r2.service.js';
 
 const router = Router();
 
@@ -2174,6 +2174,19 @@ router.post(
     }
   }
 );
+
+router.post('/music/presigned-url', async (req, res) => {
+  try {
+    const contentType = String(req.body?.contentType || 'audio/mpeg').trim() || 'audio/mpeg';
+    const fileExt = String(req.body?.fileExt || 'mp3')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '') || 'mp3';
+    const result = await generateUploadUrl('system', 'music', contentType, fileExt);
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Không tạo được liên kết tải lên' });
+  }
+});
 
 router.post('/music', async (req, res) => {
   try {

@@ -4590,11 +4590,14 @@ export function renderAdminPage(): string {
                   }
                   publicUrl = upData.publicUrl;
                 } else {
-                  // Trên 4MB: dùng Presigned URL PUT trực tiếp lên Cloudflare R2
-                  const preRes = await fetch('/api/upload/presigned-url', {
+                  // Trên 4MB: xin Presigned URL qua Admin API rồi PUT trực tiếp lên R2
+                  const preRes = await fetch('/api/admin/music/presigned-url', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId: 'system', folder: 'music', contentType: mimeType, fileExt: ext })
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Authorization': 'Bearer ' + adminToken
+                    },
+                    body: JSON.stringify({ contentType: mimeType, fileExt: ext })
                   });
                   const preData = await preRes.json();
                   if (!preRes.ok || !preData.success || !preData.data) {
@@ -4619,7 +4622,7 @@ export function renderAdminPage(): string {
               } catch (err) {
                 if (statusEl) {
                   statusEl.style.color = '#ef4444';
-                  statusEl.textContent = 'Lỗi tải file: ' + (err.message || err) + (file.size > 4 * 1024 * 1024 ? ' (File > 4MB cần mở CORS PUT trên Cloudflare R2 hoặc chọn file < 4MB)' : '');
+                  statusEl.textContent = 'Lỗi tải file: ' + (err.message || err);
                 }
               } finally {
                 window._musicUploadingNow = false;
