@@ -119,7 +119,7 @@ const auditLogsBuffer: SecurityAuditLog[] = [
     eventType: 'admin_login',
     severity: 'info',
     actor: 'system',
-    details: 'Hệ thống bảo vệ Dorabox Security Shield v4.0.0 sẵn sàng.'
+    details: 'Hệ thống bảo vệ Dorabox Security Shield v5.0.0 sẵn sàng.'
   }
 ];
 
@@ -389,7 +389,7 @@ router.get('/users', async (req, res) => {
   try {
     const { q, filter } = req.query;
     const baseCols = 'id, username, display_name, avatar_url, bio, is_verified, is_vip, is_oa, account_type, is_banned, ban_type, banned_until, ban_reason, is_hidden, verification_badge, role, created_at, oa_category, oa_status, oa_info_edited_count, oa_pending_status, oa_pending_update, oa_always_public';
-    const extendedCols = `${baseCols}, is_profile_locked, profile_locked_at, allow_screen_capture, secure_screen_protection`;
+    const extendedCols = `${baseCols}, is_profile_locked, profile_locked_at`;
 
     const buildQuery = (cols: string) => {
       let query = supabaseAdmin
@@ -412,8 +412,6 @@ router.get('/users', async (req, res) => {
         query = query.eq('is_hidden', true);
       } else if (filter === 'locked') {
         query = query.eq('is_profile_locked', true);
-      } else if (filter === 'capture_allowed') {
-        query = query.eq('allow_screen_capture', true);
       } else if (filter === 'admin') {
         query = query.or('role.eq.admin,role.eq.moderator');
       }
@@ -1436,9 +1434,12 @@ router.get('/requests', async (req, res) => {
 
     const badgeRequests = (badgeReports || []).filter(r => {
       const reasonStr = String(r.reason || '');
+      if (/(chụp|quay màn hình|screen.?capture)/i.test(reasonStr)) {
+        return false;
+      }
       return r.target_type === 'user' && (
         r.reporter_id === r.target_id ||
-        /(yêu cầu|xét duyệt|tích|chụp|màn hình)/i.test(reasonStr)
+        /(yêu cầu|xét duyệt|tích)/i.test(reasonStr)
       );
     }).map((r: any) => {
       const reasonStr = String(r.reason || '');
@@ -1446,11 +1447,7 @@ router.get('/requests', async (req, res) => {
       let title = 'Hồ sơ xin cấp Tích Xanh ✓';
       let badge_type = 'verified';
 
-      if (/(chụp|quay màn hình|screen.?capture)/i.test(reasonStr)) {
-        request_type = 'screen_capture';
-        title = 'Yêu cầu cấp phép Chụp & Quay màn hình 🔓';
-        badge_type = 'screen_capture';
-      } else if (/(tích vàng|official|\boa\b)/i.test(reasonStr)) {
+      if (/(tích vàng|official|\boa\b)/i.test(reasonStr)) {
         request_type = 'oa_badge';
         title = 'Hồ sơ xin cấp Tích Vàng OA ⭐';
         badge_type = 'oa';
@@ -1607,14 +1604,11 @@ router.post(['/requests/:id/approve', '/oa-requests/:id/approve'], async (req, r
 
     const targetUserId = report.target_id || report.reporter_id;
     const reasonStr = String(report.reason || '');
-    const isCapture = /(chụp|quay màn hình|screen.?capture)/i.test(reasonStr);
     const isOA = /(tích vàng|official|\boa\b)/i.test(reasonStr);
 
-    const profilePatch = isCapture
-      ? { allow_screen_capture: true, secure_screen_protection: false, updated_at: new Date().toISOString() }
-      : isOA
-        ? { is_oa: true, is_vip: true, is_verified: true, verification_badge: 'gold', account_type: 'oa', updated_at: new Date().toISOString() }
-        : { is_verified: true, verification_badge: 'blue', updated_at: new Date().toISOString() };
+    const profilePatch = isOA
+      ? { is_oa: true, is_vip: true, is_verified: true, verification_badge: 'gold', account_type: 'oa', updated_at: new Date().toISOString() }
+      : { is_verified: true, verification_badge: 'blue', updated_at: new Date().toISOString() };
 
     const { error: profErr } = await supabaseAdmin.from('profiles').update(profilePatch).eq('id', targetUserId);
     if (profErr) throw profErr;
@@ -1622,11 +1616,9 @@ router.post(['/requests/:id/approve', '/oa-requests/:id/approve'], async (req, r
     const { error: repUpdErr } = await supabaseAdmin.from('reports').update({ status: 'reviewed' }).eq('id', id);
     if (repUpdErr) throw repUpdErr;
 
-    const notifText = isCapture
-      ? '🔓 Tài khoản của bạn đã được cấp phép chụp và quay màn hình.'
-      : isOA
-        ? '⭐ Chúc mừng! Tài khoản của bạn đã được phê duyệt Tích Vàng Official Account!'
-        : '✓ Chúc mừng! Tài khoản của bạn đã được phê duyệt huy hiệu Tích Xanh chính thức!';
+    const notifText = isOA
+      ? '⭐ Chúc mừng! Tài khoản của bạn đã được phê duyệt Tích Vàng Official Account!'
+      : '✓ Chúc mừng! Tài khoản của bạn đã được phê duyệt huy hiệu Tích Xanh chính thức!';
 
     await supabaseAdmin.from('notifications').insert({
       recipient_id: targetUserId,
@@ -1635,11 +1627,9 @@ router.post(['/requests/:id/approve', '/oa-requests/:id/approve'], async (req, r
       content: notifText,
     }).then(() => {}, () => {});
 
-    const okMsg = isCapture
-      ? 'Đã phê duyệt quyền chụp & quay màn hình cho tài khoản!'
-      : isOA
-        ? 'Đã phê duyệt và cấp Tích Vàng OA ⭐ cho người dùng thành công!'
-        : 'Đã phê duyệt và cấp Tích Xanh ✓ cho người dùng thành công!';
+    const okMsg = isOA
+      ? 'Đã phê duyệt và cấp Tích Vàng OA ⭐ cho người dùng thành công!'
+      : 'Đã phê duyệt và cấp Tích Xanh ✓ cho người dùng thành công!';
 
     logSecurityEvent('verify_toggle', `${okMsg} (UID: ${targetUserId})`, 'info');
     return res.json({ success: true, message: okMsg });
@@ -2454,7 +2444,7 @@ export interface MaintenanceConfig {
 export let maintenanceConfigState: MaintenanceConfig = {
   enabled: false,
   title: 'Dorabox đang bảo trì hệ thống',
-  message: 'Hệ thống đang được nâng cấp lên phiên bản V4.0.0 để mang lại trải nghiệm mượt mà và đồng bộ nhất. Vui lòng quay lại sau ít phút!',
+  message: 'Hệ thống đang được nâng cấp lên phiên bản V5.0.0 để mang lại trải nghiệm mượt mà và đồng bộ nhất. Vui lòng quay lại sau ít phút!',
   estimated_end: null,
   updated_at: new Date().toISOString(),
 };

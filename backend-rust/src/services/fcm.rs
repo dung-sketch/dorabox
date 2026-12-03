@@ -172,7 +172,16 @@ impl FcmService {
                     .and_then(|sa| sa.project_id.clone())
                     .unwrap_or_else(|| "mcn-tinelfi-dorabox".to_string());
 
-                let android_notif = serde_json::json!({
+                let tag_opt = if !is_call {
+                    string_data
+                        .get("conversation_id")
+                        .map(|id| format!("conv_{}", id))
+                        .or_else(|| string_data.get("sender_id").map(|id| format!("sender_{}", id)))
+                } else {
+                    None
+                };
+
+                let mut android_notif = serde_json::json!({
                     "channelId": if is_call { "dorabox_calls_v4" } else if is_msg { "dorabox_messages_v4" } else { "dorabox_general_v4" },
                     "sound": if is_call { "goiden" } else { "default" },
                     "defaultSound": !is_call,
@@ -181,6 +190,9 @@ impl FcmService {
                     "visibility": "public",
                     "clickAction": "FLUTTER_NOTIFICATION_CLICK"
                 });
+                if let Some(tag_val) = tag_opt {
+                    android_notif["tag"] = serde_json::json!(tag_val);
+                }
 
                 let mut android_config = serde_json::json!({
                     "priority": "high",

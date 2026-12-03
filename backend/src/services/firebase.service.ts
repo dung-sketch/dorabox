@@ -176,8 +176,14 @@ export async function sendFcmHttpV1Message(params: {
       };
     } else {
       // Tin nhắn & thông báo: Cho phép phát TIẾNG CHUÔNG THÔNG BÁO MẶC ĐỊNH CỦA THIẾT BỊ (defaultSound: true)
+      const tagKey = stringData.conversation_id
+        ? `conv_${stringData.conversation_id}`
+        : stringData.sender_id
+          ? `sender_${stringData.sender_id}`
+          : undefined;
       messagePayload.android.notification = {
         channelId: isMessage ? 'dorabox_messages_v4' : 'dorabox_general_v4',
+        ...(tagKey ? { tag: tagKey } : {}),
         sound: 'default',
         defaultSound: true,
         defaultVibrateTimings: true,

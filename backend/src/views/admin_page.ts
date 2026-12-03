@@ -1298,7 +1298,7 @@ export function renderAdminPage(): string {
       </div>
 
       <div class="sidebar-footer">
-        <div>v4.0.0 <span style="color: var(--success); font-weight: 600;">● Live</span></div>
+        <div>v5.0.0 <span style="color: var(--success); font-weight: 600;">● Live</span></div>
         <div style="font-family: var(--font-mono); font-size: 11px;">Production</div>
       </div>
     </aside>
@@ -1505,11 +1505,11 @@ export function renderAdminPage(): string {
                   </div>
                   <div class="mb-2">
                     <label class="form-label" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Tiêu đề thông báo bảo trì</label>
-                    <input type="text" id="maint-title-input" class="db-input" value="Dorabox đang bảo trì nâng cấp V4.0.0" style="padding: 7px 10px; font-size: 12.5px;">
+                    <input type="text" id="maint-title-input" class="db-input" value="Dorabox đang bảo trì nâng cấp V5.0.0" style="padding: 7px 10px; font-size: 12.5px;">
                   </div>
                   <div class="mb-3">
                     <label class="form-label" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Thông điệp gửi người dùng</label>
-                    <textarea id="maint-msg-input" class="db-input" rows="2" style="padding: 7px 10px; font-size: 12.5px;">Hệ thống đang được nâng cấp định kỳ lên phiên bản V4.0.0 để mang lại trải nghiệm mượt mà và đồng bộ nhất. Vui lòng quay lại sau ít phút!</textarea>
+                    <textarea id="maint-msg-input" class="db-input" rows="2" style="padding: 7px 10px; font-size: 12.5px;">Hệ thống đang được nâng cấp định kỳ lên phiên bản V5.0.0 để mang lại trải nghiệm mượt mà và đồng bộ nhất. Vui lòng quay lại sau ít phút!</textarea>
                   </div>
                   <button class="btn-db btn-db-primary btn-db-sm w-100" onclick="saveMaintenanceSettings()">
                     <i class="fas fa-save me-1"></i> Áp Dụng Thiết Lập Bảo Trì
@@ -1549,7 +1549,6 @@ export function renderAdminPage(): string {
                   <button class="filter-pill" data-filter="oa" onclick="setUserFilter('oa')">Doanh Nghiệp OA ⭐</button>
                   <button class="filter-pill" data-filter="hidden" onclick="setUserFilter('hidden')">Đang Ẩn 👁️</button>
                   <button class="filter-pill" data-filter="locked" onclick="setUserFilter('locked')">Khóa Cá Nhân 🔒</button>
-                  <button class="filter-pill" data-filter="capture_allowed" onclick="setUserFilter('capture_allowed')">Được Chụp MH 📸</button>
                   <button class="filter-pill" data-filter="banned" onclick="setUserFilter('banned')">Bị Khóa 🚫</button>
                   <button class="filter-pill" data-filter="admin" onclick="setUserFilter('admin')">Quản Trị Viên 🛡️</button>
                 </div>
@@ -1598,7 +1597,6 @@ export function renderAdminPage(): string {
                 <button class="filter-pill active" id="pill-req-all" onclick="filterRequests('all')">Tất Cả</button>
                 <button class="filter-pill" id="pill-req-verified" onclick="filterRequests('verified')">Tích Xanh Cá Nhân</button>
                 <button class="filter-pill" id="pill-req-oa" onclick="filterRequests('oa')">Tích Vàng Doanh Nghiệp (OA)</button>
-                <button class="filter-pill" id="pill-req-screen_capture" onclick="filterRequests('screen_capture')">Cấp Quyền Chụp/Quay MH</button>
               </div>
             </div>
 
@@ -1917,7 +1915,7 @@ export function renderAdminPage(): string {
                 <form id="form-broadcast" onsubmit="event.preventDefault(); sendBroadcast();">
                   <div class="mb-3">
                     <label class="form-label" style="font-size: 13px; font-weight: 600;">Tiêu Đề Thông Báo *</label>
-                    <input type="text" id="bc-title" class="db-input" placeholder="Ví dụ: Cập nhật Dorabox v4.0.0 đã sẵn sàng!" style="padding-left: 12px;" required oninput="updateBroadcastPreview()">
+                    <input type="text" id="bc-title" class="db-input" placeholder="Ví dụ: Cập nhật Dorabox v5.0.0 đã sẵn sàng!" style="padding-left: 12px;" required oninput="updateBroadcastPreview()">
                   </div>
 
                   <div class="mb-3">
@@ -2677,7 +2675,6 @@ export function renderAdminPage(): string {
           const isVip = Boolean(u.is_vip || u.is_oa || u.account_type === 'oa');
           const isBanned = Boolean(u.is_banned);
           const isLocked = Boolean(u.is_profile_locked);
-          const allowCapture = Boolean(u.allow_screen_capture);
           const role = u.role || 'user';
 
           let badgesHtml = '';
@@ -2695,9 +2692,6 @@ export function renderAdminPage(): string {
           }
           if (isLocked) {
             badgesHtml += '<span class="status-badge" style="color:#38bdf8; background: rgba(56,189,248,0.14);" title="Đang bật Khóa trang cá nhân"><i class="fas fa-lock"></i> Khóa Trang</span> ';
-          }
-          if (allowCapture) {
-            badgesHtml += '<span class="status-badge" style="color:#10b981; background: rgba(16,185,129,0.14);" title="Tài khoản được cấp phép chụp/quay màn hình"><i class="fas fa-camera"></i> Được Chụp MH</span> ';
           }
           const vBadge = (u.verification_badge || '').toLowerCase();
           if (vBadge === 'dev' || vBadge === 'cyan') {
@@ -2738,10 +2732,6 @@ export function renderAdminPage(): string {
               <td style="font-size: 12.5px; color: var(--text-secondary);">\${formatDate(u.created_at)}</td>
               <td style="text-align: right;">
                 <div class="action-btn-group" style="justify-content: flex-end;">
-                  <!-- Cấp / Thu hồi quyền chụp & quay màn hình -->
-                  <button class="btn-icon \${allowCapture ? 'primary' : ''}" onclick="toggleScreenCapture('\${safeId}', \${!allowCapture})" title="\${allowCapture ? 'Thu hồi quyền Chụp & Quay MH' : 'Cấp phép Chụp & Quay MH'}">
-                    <i class="fas \${allowCapture ? 'fa-camera' : 'fa-camera-rotate'}" style="\${allowCapture ? 'color:#10b981' : ''}"></i>
-                  </button>
                   <!-- Khóa / Mở Khóa Trang Cá Nhân -->
                   <button class="btn-icon \${isLocked ? 'warning' : ''}" onclick="toggleProfileLock('\${safeId}', \${!isLocked})" title="\${isLocked ? 'Mở khóa trang cá nhân' : 'Bật Khóa trang cá nhân'}">
                     <i class="fas \${isLocked ? 'fa-user-lock' : 'fa-user-check'}" style="\${isLocked ? 'color:#38bdf8' : ''}"></i>
@@ -2790,36 +2780,6 @@ export function renderAdminPage(): string {
             showConfirmButton: false,
             timer: 1200
           });
-        });
-      };
-
-      window.toggleScreenCapture = function(userId, allowStatus) {
-        const u = findUserById(userId);
-        const name = u.display_name || u.username || 'Người dùng';
-        Swal.fire({
-          title: allowStatus ? 'Cấp quyền Chụp & Quay màn hình?' : 'Thu hồi quyền Chụp & Quay màn hình?',
-          html: allowStatus
-            ? 'Tài khoản <b>' + escapeHtml(name) + '</b> sẽ được phép chụp và quay màn hình trong Dorabox.'
-            : 'Tài khoản <b>' + escapeHtml(name) + '</b> sẽ bị chặn chụp & quay màn hình (bắt buộc FLAG_SECURE).',
-          icon: 'question',
-          showCancelButton: true,
-          confirmButtonText: allowStatus ? 'Cấp Phép' : 'Thu Hồi',
-          cancelButtonText: 'Hủy'
-        }).then(async (res) => {
-          if (res.isConfirmed) {
-            const data = await safeFetchJson('/api/admin/users/' + encodeURIComponent(userId) + '/toggle-screen-capture', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
-              body: JSON.stringify({ allowScreenCapture: allowStatus })
-            });
-            if (data.success) {
-              Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: data.message, showConfirmButton: false, timer: 1800 });
-              fetchUsers();
-              invalidateAndSyncMetrics(['tong-quan']);
-            } else {
-              Swal.fire({ icon: 'error', title: 'Lỗi', text: data.error });
-            }
-          }
         });
       };
 
@@ -3170,11 +3130,6 @@ export function renderAdminPage(): string {
             r.request_type === 'oa_badge' ||
             r.request_type === 'oa_info_update'
           ));
-        } else if (type === 'screen_capture') {
-          renderRequests(allReqs.filter(r =>
-            r.badge_type === 'screen_capture' ||
-            r.request_type === 'screen_capture'
-          ));
         }
       };
 
@@ -3213,7 +3168,6 @@ export function renderAdminPage(): string {
         requests.forEach(r => {
           const u = r.applicant || r.user || r.profile || {};
           const isOaReq = r.badge_type === 'oa' || r.badge_type === 'oa_update' || r.request_type === 'oa_badge' || r.request_type === 'oa_info_update';
-          const isCaptureReq = r.badge_type === 'screen_capture' || r.request_type === 'screen_capture';
           const isReverifyReq = r.badge_type === 'reverify' || r.request_type === 'reverify_badge';
           const avatarUrl = u.avatar_url || 'https://api.dicebear.com/7.x/identicon/svg?seed=' + (u.id || r.id);
 
@@ -3222,8 +3176,6 @@ export function renderAdminPage(): string {
             badgeHtml = '<span class="status-badge oa"><i class="fas fa-star"></i> Cập Nhật OA</span>';
           } else if (isOaReq) {
             badgeHtml = '<span class="status-badge oa"><i class="fas fa-star"></i> Xin Tích Vàng OA</span>';
-          } else if (isCaptureReq) {
-            badgeHtml = '<span class="status-badge" style="color:#a855f7; background: rgba(168,85,247,0.16);"><i class="fas fa-camera"></i> Xin Quyền Chụp MH</span>';
           } else if (isReverifyReq) {
             badgeHtml = '<span class="status-badge verified"><i class="fas fa-rotate"></i> Duyệt Lại Tên</span>';
           }
