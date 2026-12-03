@@ -18,11 +18,11 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-const LATEST_APP_VERSION = '5.0.0';
-const LATEST_APP_BUILD = 60;
-const MIN_SUPPORTED_VERSION = '5.0.0';
-const MIN_SUPPORTED_BUILD = 60;
-const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.0.apk';
+const LATEST_APP_VERSION = '5.0.1';
+const LATEST_APP_BUILD = 61;
+const MIN_SUPPORTED_VERSION = '5.0.1';
+const MIN_SUPPORTED_BUILD = 61;
+const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk';
 
 function extractClientBuild(req: express.Request): number {
   const rawHeader = req.headers['x-dorabox-build'];
@@ -35,7 +35,7 @@ function extractClientBuild(req: express.Request): number {
 app.use(cors());
 app.use(express.json());
 
-// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 5.0.0 / build < 60)
+// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 5.0.1 / build < 61)
 app.use((req, res, next) => {
   const pathOnly = (req.path || req.url || '').split('?')[0].toLowerCase();
   if (!pathOnly.startsWith('/api/')) return next();
@@ -250,10 +250,10 @@ app.get('/', async (req, res) => {
       realPosts,
       oaProfiles,
       changelog: [
-        '✨ Siêu giao diện Dorabox v5.0.0 hoàn toàn mới: Loading Skeleton Shimmer siêu mượt, tinh gọn toàn ứng dụng.',
-        '🛡️ Bảo vệ màn hình thông minh: Thoải mái chụp ảnh Bảng tin & hồ sơ công khai; tự động khóa chụp trong Tin nhắn & Trang cá nhân đang khóa.',
-        '💬 Tối ưu Trò chuyện kiểu Messenger: Thanh tìm kiếm gọn trên thanh tiêu đề, căn lề thời gian thoáng đẹp, xóa thông báo ngay khi đọc & chặn gửi tin tuyệt đối khi đối phương tắt nhận tin.',
-        '🎂 Kỉ niệm tuổi 22 Nhà sáng lập & vô hiệu hóa 100% các phiên bản cũ trước v5.0.0.'
+        '✨ Siêu giao diện Dorabox v5.0.1: Logo chữ Dorabox xanh đồng bộ, bỏ chấm trang trí và Skeleton Shimmer siêu mượt.',
+        '🛡️ Bảo vệ màn hình thông minh: Tự do chụp trên Bảng tin; khóa chặt trong Tin nhắn & Trang cá nhân đang khóa (kể cả đã kết bạn).',
+        '💬 Tối ưu Trò chuyện kiểu Messenger: Thanh tìm kiếm gọn trên thanh tiêu đề, căn lề thời gian thoáng đẹp, xóa thông báo ngay khi đọc & chặn gửi tin tuyệt đối.',
+        '🎂 Kỉ niệm tuổi 22 Nhà sáng lập & vô hiệu hóa 100% các phiên bản cũ trước v5.0.1.'
       ]
     })
   );
@@ -421,7 +421,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// App Version & Force Update Check v5.0.0 (Edge Caching 15s)
+// App Version & Force Update Check v5.0.1 (Edge Caching 15s)
 app.get('/api/app-version', async (req, res) => {
   res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
   const feedCfg = await getFeedConfigState();
@@ -434,15 +434,15 @@ app.get('/api/app-version', async (req, res) => {
     apk_url: LATEST_APK_URL,
     force_update: true,
     changelog: [
-      '✨ Siêu giao diện Dorabox v5.0.0: Skeleton Shimmer mượt mà, nâng cấp trang Chính sách quyền riêng tư & hộp thoại Xóa tài khoản.',
-      '🛡️ Bảo mật chụp màn hình theo khu vực: Tự do chụp trên Bảng tin, khóa chặt trong Tin nhắn và Trang cá nhân đang khóa.',
+      '✨ Siêu giao diện Dorabox v5.0.1: Logo Dorabox xanh tinh gọn, hiệu ứng Skeleton Shimmer mượt mà.',
+      '🛡️ Bảo mật chụp màn hình theo khu vực: Tự do chụp trên Bảng tin, khóa chặt trong Tin nhắn và Trang cá nhân đang khóa (kể cả bạn bè).',
       '💬 Trò chuyện tối ưu Messenger: Xóa sạch thông báo khi đọc, căn thời gian chuẩn xác, thu gọn nút khi nhập & thực thi tuyệt đối chế độ tắt nhận tin.',
-      '🔒 Vô hiệu hóa 100% toàn bộ phiên bản cũ trước Dorabox v5.0.0.'
+      '🔒 Vô hiệu hóa 100% toàn bộ phiên bản cũ trước Dorabox v5.0.1.'
     ]
   });
 });
 
-// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 60)
+// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 61)
 app.get(['/api/system/maintenance', '/api/maintenance'], async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
   const clientBuild = extractClientBuild(req);

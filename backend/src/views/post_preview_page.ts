@@ -98,8 +98,8 @@ export function renderPostPreviewPage(
   } = {}
 ): string {
   const host = options.host || 'www.zpiltk.io.vn';
-  const apkUrl = options.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.0.apk';
-  const version = options.version || '5.0.0';
+  const apkUrl = options.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk';
+  const version = options.version || '5.0.1';
 
   // Trường hợp không tìm thấy bài viết
   if (!post || options.notFound) {

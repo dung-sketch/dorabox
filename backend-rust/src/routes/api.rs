@@ -29,8 +29,8 @@ pub struct AppState {
 pub async fn landing_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let (posts, profiles) = state.supabase.get_landing_showcase().await;
     let html = render_landing_page(
-        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.0.apk",
-        "5.0.0",
+        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk",
+        "5.0.1",
         &posts,
         &profiles,
     );
@@ -223,9 +223,9 @@ pub async fn health_handler() -> impl IntoResponse {
     Json(json!({
         "platform": "Dorabox Rust API",
         "status": "online",
-        "version": "5.0.0",
-        "build_number": 60,
-        "min_supported_build": 60,
+        "version": "5.0.1",
+        "build_number": 61,
+        "min_supported_build": 61,
         "engine": "Axum / Tokio / Rust 2024",
     }))
 }
@@ -240,18 +240,18 @@ pub async fn app_version_handler(State(state): State<Arc<AppState>>) -> impl Int
     (
         [(header::CACHE_CONTROL, "public, s-maxage=15, stale-while-revalidate=60")],
         Json(json!({
-            "latest_version": "5.0.0",
-            "build_number": 60,
-            "min_supported_version": "5.0.0",
-            "min_supported_build": 60,
+            "latest_version": "5.0.1",
+            "build_number": 61,
+            "min_supported_version": "5.0.1",
+            "min_supported_build": 61,
             "feed_shuffle_enabled": shuffle,
-            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.0.apk",
+            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk",
             "force_update": true,
             "changelog": [
-                "✨ Siêu giao diện Dorabox v5.0.0: Skeleton Shimmer mượt mà, nâng cấp trang Chính sách quyền riêng tư & hộp thoại Xóa tài khoản.",
-                "🛡️ Bảo mật chụp màn hình theo khu vực: Tự do chụp trên Bảng tin, khóa chặt trong Tin nhắn và Trang cá nhân đang khóa.",
+                "✨ Siêu giao diện Dorabox v5.0.1: Logo Dorabox xanh tinh gọn, hiệu ứng Skeleton Shimmer mượt mà.",
+                "🛡️ Bảo mật chụp màn hình theo khu vực: Tự do chụp trên Bảng tin, khóa chặt trong Tin nhắn và Trang cá nhân đang khóa (kể cả bạn bè).",
                 "💬 Trò chuyện tối ưu Messenger: Xóa sạch thông báo khi đọc, căn thời gian chuẩn xác, thu gọn nút khi nhập & thực thi tuyệt đối chế độ tắt nhận tin.",
-                "🔒 Vô hiệu hóa 100% toàn bộ phiên bản cũ trước Dorabox v5.0.0."
+                "🔒 Vô hiệu hóa 100% toàn bộ phiên bản cũ trước Dorabox v5.0.1."
             ]
         })),
     )
@@ -274,7 +274,7 @@ pub async fn maintenance_handler(
         .and_then(|s| s.trim().parse::<i64>().ok());
     let effective_build = header_build.or(query.b).or(query.build).unwrap_or(0);
 
-    if effective_build < 60 {
+    if effective_build < 61 {
         return (
             [(header::CACHE_CONTROL, "private, no-store, no-cache, must-revalidate")],
             Json(json!({
@@ -283,9 +283,9 @@ pub async fn maintenance_handler(
                     "enabled": true,
                     "force_update": true,
                     "title": "Phiên bản Dorabox này đã ngừng hỗ trợ",
-                    "message": "Toàn bộ phiên bản cũ đã bị vô hiệu hóa để nâng cao bảo mật. Vui lòng cập nhật lên Dorabox v5.0.0 để tiếp tục sử dụng: https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.0.apk",
-                    "latest_version": "5.0.0",
-                    "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.0.apk",
+                    "message": "Toàn bộ phiên bản cũ đã bị vô hiệu hóa để nâng cao bảo mật. Vui lòng cập nhật lên Dorabox v5.0.1 để tiếp tục sử dụng: https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk",
+                    "latest_version": "5.0.1",
+                    "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk",
                     "estimated_end": Value::Null
                 }
             })),
