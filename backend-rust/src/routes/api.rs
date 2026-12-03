@@ -29,8 +29,8 @@ pub struct AppState {
 pub async fn landing_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let (posts, profiles) = state.supabase.get_landing_showcase().await;
     let html = render_landing_page(
-        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.6.apk",
-        "3.4.6",
+        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v4.0.0.apk",
+        "4.0.0",
         &posts,
         &profiles,
     );
@@ -223,9 +223,9 @@ pub async fn health_handler() -> impl IntoResponse {
     Json(json!({
         "platform": "Dorabox Rust API",
         "status": "online",
-        "version": "3.4.6",
-        "build_number": 46,
-        "min_supported_build": 46,
+        "version": "4.0.0",
+        "build_number": 50,
+        "min_supported_build": 50,
         "engine": "Axum / Tokio / Rust 2024",
     }))
 }
@@ -240,18 +240,18 @@ pub async fn app_version_handler(State(state): State<Arc<AppState>>) -> impl Int
     (
         [(header::CACHE_CONTROL, "public, s-maxage=15, stale-while-revalidate=60")],
         Json(json!({
-            "latest_version": "3.4.6",
-            "build_number": 46,
-            "min_supported_version": "3.4.6",
-            "min_supported_build": 46,
+            "latest_version": "4.0.0",
+            "build_number": 50,
+            "min_supported_version": "4.0.0",
+            "min_supported_build": 50,
             "feed_shuffle_enabled": shuffle,
-            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.6.apk",
+            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v4.0.0.apk",
             "force_update": true,
             "changelog": [
-                "🛡️ Khóa trang cá nhân linh hoạt: Bạn bè đã kết bạn xem rõ nét, người lạ bị làm mờ ảnh & ẩn bài viết (hoặc khóa tất cả).",
-                "👁️ Nâng cấp Lá chắn Camera chống chụp lén 30 FPS: Phát hiện tần số màn hình/camera máy khác, phản xạ ống kính & thiết bị tiếp cận.",
-                "⚡ Lướt bảng tin & chuyển tab siêu mượt, giảm tối đa giật lag.",
-                "🔒 Vô hiệu hóa 100% các phiên bản cũ trước v3.4.6 để bảo đảm an toàn hệ thống."
+                "💬 Trò chuyện v4.0.0: Tìm kiếm & tải lại tin nhắn tức thì, cuộn cố định ở tin mới nhất không giật nhảy.",
+                "🤝 Kết bạn mượt mà: Chấp nhận / từ chối lời mời kết bạn ngay trong Thông báo, Danh sách tin nhắn và Trang cá nhân.",
+                "🧹 Tinh gọn bảo mật: Loại bỏ hoàn toàn cảnh báo camera gây khó chịu, giữ bảo vệ chống quay/chụp màn hình.",
+                "🔒 Vô hiệu hóa 100% toàn bộ phiên bản trước v4.0.0."
             ]
         })),
     )
@@ -274,7 +274,7 @@ pub async fn maintenance_handler(
         .and_then(|s| s.trim().parse::<i64>().ok());
     let effective_build = header_build.or(query.b).or(query.build).unwrap_or(0);
 
-    if effective_build < 46 {
+    if effective_build < 50 {
         return (
             [(header::CACHE_CONTROL, "private, no-store, no-cache, must-revalidate")],
             Json(json!({
@@ -283,9 +283,9 @@ pub async fn maintenance_handler(
                     "enabled": true,
                     "force_update": true,
                     "title": "Phiên bản Dorabox này đã ngừng hỗ trợ",
-                    "message": "Toàn bộ phiên bản cũ đã bị vô hiệu hóa để nâng cao bảo mật. Vui lòng cập nhật lên Dorabox v3.4.6 để tiếp tục sử dụng: https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.6.apk",
-                    "latest_version": "3.4.6",
-                    "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.6.apk",
+                    "message": "Toàn bộ phiên bản cũ đã bị vô hiệu hóa để nâng cao bảo mật. Vui lòng cập nhật lên Dorabox v4.0.0 để tiếp tục sử dụng: https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v4.0.0.apk",
+                    "latest_version": "4.0.0",
+                    "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v4.0.0.apk",
                     "estimated_end": Value::Null
                 }
             })),

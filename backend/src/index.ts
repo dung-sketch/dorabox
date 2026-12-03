@@ -18,11 +18,11 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-const LATEST_APP_VERSION = '3.4.6';
-const LATEST_APP_BUILD = 46;
-const MIN_SUPPORTED_VERSION = '3.4.6';
-const MIN_SUPPORTED_BUILD = 46;
-const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v3.4.6.apk';
+const LATEST_APP_VERSION = '4.0.0';
+const LATEST_APP_BUILD = 50;
+const MIN_SUPPORTED_VERSION = '4.0.0';
+const MIN_SUPPORTED_BUILD = 50;
+const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v4.0.0.apk';
 
 function extractClientBuild(req: express.Request): number {
   const rawHeader = req.headers['x-dorabox-build'];
@@ -35,7 +35,7 @@ function extractClientBuild(req: express.Request): number {
 app.use(cors());
 app.use(express.json());
 
-// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 3.4.6 / build < 46)
+// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 4.0.0 / build < 50)
 app.use((req, res, next) => {
   const pathOnly = (req.path || req.url || '').split('?')[0].toLowerCase();
   if (!pathOnly.startsWith('/api/')) return next();
@@ -250,10 +250,10 @@ app.get('/', async (req, res) => {
       realPosts,
       oaProfiles,
       changelog: [
-        '🛡️ Khóa trang cá nhân thông minh: Cho phép bạn bè đã kết bạn xem rõ nét trong khi vẫn làm mờ cực đại với người lạ (hoặc chọn khóa tuyệt đối).',
-        '👁️ Lá chắn Camera chống chụp lén 30 FPS: Nâng cấp nhận diện tần số quang học màn hình/camera khác, phản xạ ống kính, thiết bị tiếp cận & nhìn trộm.',
-        '⚡ Tối ưu hóa toàn diện hiệu năng cuộn bảng tin và sửa lỗi tải nhạc Web Admin.',
-        '🔒 Chỉ hoạt động độc quyền trên phiên bản Dorabox v3.4.6 mới nhất.'
+        '💬 Nâng cấp Trò chuyện: Cố định khung cuộn đáy mượt mà không còn giật nhảy, bổ sung tìm kiếm tin nhắn & nút tải lại ngay trong đoạn chat.',
+        '🤝 Kết bạn hoàn chỉnh: Hiển thị nút Chấp nhận / Từ chối lời mời kết bạn trực tiếp tại Thông báo, Tin nhắn và Trang cá nhân.',
+        '🛡️ Khóa trang cá nhân linh hoạt cho bạn bè xem rõ nét và loại bỏ cảnh báo camera phiền phức.',
+        '🔒 Vô hiệu hóa 100% toàn bộ phiên bản trước v4.0.0.'
       ]
     })
   );
@@ -421,7 +421,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// App Version & Force Update Check v3.4.6 (Edge Caching 15s)
+// App Version & Force Update Check v4.0.0 (Edge Caching 15s)
 app.get('/api/app-version', async (req, res) => {
   res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
   const feedCfg = await getFeedConfigState();
@@ -434,15 +434,15 @@ app.get('/api/app-version', async (req, res) => {
     apk_url: LATEST_APK_URL,
     force_update: true,
     changelog: [
-      '🛡️ Khóa trang cá nhân linh hoạt: Bạn bè đã kết bạn xem rõ nét, người lạ bị làm mờ ảnh & ẩn bài viết (hoặc khóa tất cả).',
-      '👁️ Nâng cấp Lá chắn Camera chống chụp lén 30 FPS: Phát hiện tần số màn hình/camera máy khác, phản xạ ống kính & thiết bị tiếp cận.',
-      '⚡ Lướt bảng tin & chuyển tab siêu mượt, giảm tối đa giật lag.',
-      '🔒 Vô hiệu hóa 100% các phiên bản cũ trước v3.4.6 để bảo đảm an toàn hệ thống.'
+      '💬 Trò chuyện v4.0.0: Tìm kiếm & tải lại tin nhắn tức thì, cuộn cố định ở tin mới nhất không giật nhảy.',
+      '🤝 Kết bạn mượt mà: Chấp nhận / từ chối lời mời kết bạn ngay trong Thông báo, Danh sách tin nhắn và Trang cá nhân.',
+      '🧹 Tinh gọn bảo mật: Loại bỏ hoàn toàn cảnh báo camera gây khó chịu, giữ bảo vệ chống quay/chụp màn hình.',
+      '🔒 Vô hiệu hóa 100% toàn bộ phiên bản trước v4.0.0.'
     ]
   });
 });
 
-// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 46)
+// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 50)
 app.get(['/api/system/maintenance', '/api/maintenance'], async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
   const clientBuild = extractClientBuild(req);
