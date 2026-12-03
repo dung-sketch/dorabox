@@ -98,8 +98,8 @@ export function renderPostPreviewPage(
   } = {}
 ): string {
   const host = options.host || 'www.zpiltk.io.vn';
-  const apkUrl = options.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk';
-  const version = options.version || '5.0.1';
+  const apkUrl = options.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk';
+  const version = options.version || '5.1.1';
 
   // Trường hợp không tìm thấy bài viết
   if (!post || options.notFound) {
@@ -295,19 +295,45 @@ export function renderPostPreviewPage(
   </style>
 
   <script>
-    window.addEventListener('load', function() {
-      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      if (isMobile) {
-        const deeplinkUrl = "dorabox://post/${post.id}";
-        const iframe = document.createElement('iframe');
-        iframe.style.display = 'none';
-        iframe.src = deeplinkUrl;
-        document.body.appendChild(iframe);
+    (function() {
+      var ua = navigator.userAgent || '';
+      var isAndroid = /Android/i.test(ua);
+      var isIOS = /iPhone|iPad|iPod/i.test(ua);
+      if (!isAndroid && !isIOS) return;
+
+      var params = new URLSearchParams(window.location.search);
+      if (params.get('web') === '1') return;
+
+      var guardKey = 'dorabox_autolaunch_${post.id}';
+      try {
+        var lastAttempt = Number(sessionStorage.getItem(guardKey) || '0');
+        if (lastAttempt && (Date.now() - lastAttempt) < 12000) return;
+        sessionStorage.setItem(guardKey, String(Date.now()));
+      } catch (e) {}
+
+      var cleanUrl = window.location.href.split('#')[0];
+      var fallbackWebUrl = cleanUrl + (cleanUrl.indexOf('?') === -1 ? '?web=1' : '&web=1');
+      var appOpened = false;
+
+      document.addEventListener('visibilitychange', function() {
+        if (document.hidden) appOpened = true;
+      });
+      window.addEventListener('pagehide', function() {
+        appOpened = true;
+      });
+
+      if (isAndroid) {
+        var intentUrl = "intent://post/${post.id}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url=" + encodeURIComponent(fallbackWebUrl) + ";end";
+        window.location.replace(intentUrl);
+      } else {
+        window.location.href = "dorabox://post/${post.id}";
         setTimeout(function() {
-          document.body.removeChild(iframe);
-        }, 2000);
+          if (!appOpened && !document.hidden) {
+            window.location.replace(fallbackWebUrl);
+          }
+        }, 1400);
       }
-    });
+    })();
   </script>
 </head>
 <body>
@@ -351,8 +377,8 @@ export function renderPostPreviewPage(
   <!-- Sticky Bottom Action Bar -->
   <div class="bottom-bar">
     <div class="bottom-inner">
-      <a href="dorabox://post/${post.id}" class="btn-app">Mở trong Dorabox</a>
-      <a href="${apkUrl}" class="btn-apk">Tải ứng dụng</a>
+      <a href="intent://post/${post.id}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url=${encodeURIComponent(apkUrl)};end" class="btn-app">Mở trong Dorabox</a>
+      <a href="${apkUrl}" class="btn-apk">Tải Dorabox v${escapeHtml(version)}</a>
     </div>
   </div>
 </body>

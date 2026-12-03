@@ -18,11 +18,11 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-const LATEST_APP_VERSION = '5.0.1';
-const LATEST_APP_BUILD = 61;
-const MIN_SUPPORTED_VERSION = '5.0.1';
-const MIN_SUPPORTED_BUILD = 61;
-const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk';
+const LATEST_APP_VERSION = '5.1.1';
+const LATEST_APP_BUILD = 62;
+const MIN_SUPPORTED_VERSION = '5.1.1';
+const MIN_SUPPORTED_BUILD = 62;
+const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk';
 
 function extractClientBuild(req: express.Request): number {
   const rawHeader = req.headers['x-dorabox-build'];
@@ -35,7 +35,7 @@ function extractClientBuild(req: express.Request): number {
 app.use(cors());
 app.use(express.json());
 
-// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 5.0.1 / build < 61)
+// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 5.1.1 / build < 62)
 app.use((req, res, next) => {
   const pathOnly = (req.path || req.url || '').split('?')[0].toLowerCase();
   if (!pathOnly.startsWith('/api/')) return next();
@@ -102,6 +102,80 @@ app.get('/watch', (req, res) => {
   const videoUrl = req.query.url ? String(req.query.url) : '';
   const title = req.query.title ? String(req.query.title) : 'Dorabox Video';
   res.send(renderArtPlayerPage(videoUrl, title));
+});
+
+// Android App Links Domain Verification (Google Digital Asset Links)
+const ASSET_LINKS_PAYLOAD = [
+  {
+    relation: [
+      'delegate_permission/common.handle_all_urls',
+      'delegate_permission/common.get_login_creds',
+    ],
+    target: {
+      namespace: 'android_app',
+      package_name: 'com.tinelfi.dorabox',
+      sha256_cert_fingerprints: [
+        'C7:70:59:93:FF:96:6B:B1:56:46:4A:7C:80:FE:95:56:24:CA:79:49:7F:8D:9C:10:78:5E:1A:9F:8A:04:4B:CA',
+      ],
+    },
+  },
+];
+
+app.get(['/.well-known/assetlinks.json', '/api/.well-known/assetlinks.json'], (_req, res) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
+  return res.status(200).json(ASSET_LINKS_PAYLOAD);
+});
+
+// Cổng mở trực tiếp hồ sơ người dùng / OA trên ứng dụng Dorabox
+app.get(['/u/:id', '/user/:id'], (req, res) => {
+  const userId = req.params.id ? String(req.params.id).trim() : '';
+  if (!userId) {
+    return res.redirect('/');
+  }
+  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const apkUrl = LATEST_APK_URL;
+  res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+  return res.send(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mở hồ sơ trên Dorabox</title>
+  <script>
+    (function() {
+      var ua = navigator.userAgent || '';
+      var isAndroid = /Android/i.test(ua);
+      var isIOS = /iPhone|iPad|iPod/i.test(ua);
+      if (!isAndroid && !isIOS) return;
+      var params = new URLSearchParams(window.location.search);
+      if (params.get('web') === '1') return;
+      var cleanUrl = window.location.href.split('#')[0];
+      var fallbackWebUrl = cleanUrl + (cleanUrl.indexOf('?') === -1 ? '?web=1' : '&web=1');
+      if (isAndroid) {
+        window.location.replace("intent://user/${safeId}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url=" + encodeURIComponent(fallbackWebUrl) + ";end");
+      } else {
+        window.location.href = "dorabox://user/${safeId}";
+      }
+    })();
+  </script>
+  <style>
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
+    .card { max-width:420px; width:100%; background:#fff; border:1px solid #E2E8F0; border-radius:24px; padding:32px 24px; text-align:center; box-shadow:0 12px 30px rgba(0,102,255,0.08); }
+    .btn { display:block; margin-top:12px; padding:13px 18px; border-radius:14px; font-weight:700; text-decoration:none; }
+    .primary { background:#0066FF; color:#fff; }
+    .secondary { background:#F1F5F9; color:#0F172A; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="margin:0 0 10px;">Mở bằng ứng dụng Dorabox</h2>
+    <p style="margin:0 0 20px; color:#64748B; font-size:14px; line-height:1.5;">Vui lòng mở liên kết này trực tiếp trong ứng dụng Dorabox v${LATEST_APP_VERSION}.</p>
+    <a class="btn primary" href="intent://user/${safeId}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url=${encodeURIComponent(apkUrl)};end">Mở trong Dorabox</a>
+    <a class="btn secondary" href="${apkUrl}">Tải Dorabox Android v${LATEST_APP_VERSION}</a>
+  </div>
+</body>
+</html>`);
 });
 
 // Cổng chia sẻ bài viết thông minh & bảo mật (Smart Post Preview & OpenGraph SSR)
@@ -250,10 +324,10 @@ app.get('/', async (req, res) => {
       realPosts,
       oaProfiles,
       changelog: [
-        '✨ Siêu giao diện Dorabox v5.0.1: Logo chữ Dorabox xanh đồng bộ, bỏ chấm trang trí và Skeleton Shimmer siêu mượt.',
-        '🛡️ Bảo vệ màn hình thông minh: Tự do chụp trên Bảng tin; khóa chặt trong Tin nhắn & Trang cá nhân đang khóa (kể cả đã kết bạn).',
-        '💬 Tối ưu Trò chuyện kiểu Messenger: Thanh tìm kiếm gọn trên thanh tiêu đề, căn lề thời gian thoáng đẹp, xóa thông báo ngay khi đọc & chặn gửi tin tuyệt đối.',
-        '🎂 Kỉ niệm tuổi 22 Nhà sáng lập & vô hiệu hóa 100% các phiên bản cũ trước v5.0.1.'
+        '🔗 Tự động mở ứng dụng Dorabox trực tiếp từ liên kết chia sẻ ngay cả khi vừa nâng cấp phiên bản.',
+        '👥 Sửa lỗi hiển thị bài viết cho bạn bè đã kết bạn khi trang cá nhân đang bật Khóa.',
+        '⭐ Tài khoản Official Account (OA) luôn công khai, loại bỏ Khóa trang cá nhân dư thừa.',
+        '🔒 Đồng bộ Dorabox v5.1.1 & vô hiệu hóa 100% toàn bộ các phiên bản cũ trước đó.'
       ]
     })
   );
@@ -421,7 +495,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// App Version & Force Update Check v5.0.1 (Edge Caching 15s)
+// App Version & Force Update Check v5.1.1 (Edge Caching 15s)
 app.get('/api/app-version', async (req, res) => {
   res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
   const feedCfg = await getFeedConfigState();
@@ -434,15 +508,15 @@ app.get('/api/app-version', async (req, res) => {
     apk_url: LATEST_APK_URL,
     force_update: true,
     changelog: [
-      '✨ Siêu giao diện Dorabox v5.0.1: Logo Dorabox xanh tinh gọn, hiệu ứng Skeleton Shimmer mượt mà.',
-      '🛡️ Bảo mật chụp màn hình theo khu vực: Tự do chụp trên Bảng tin, khóa chặt trong Tin nhắn và Trang cá nhân đang khóa (kể cả bạn bè).',
-      '💬 Trò chuyện tối ưu Messenger: Xóa sạch thông báo khi đọc, căn thời gian chuẩn xác, thu gọn nút khi nhập & thực thi tuyệt đối chế độ tắt nhận tin.',
-      '🔒 Vô hiệu hóa 100% toàn bộ phiên bản cũ trước Dorabox v5.0.1.'
+      '🔗 Mở trực tiếp ứng dụng từ liên kết chia sẻ & Android App Links, giữ trọn ngữ cảnh ngay khi nâng cấp.',
+      '👥 Khắc phục triệt để quyền xem bài viết của bạn bè khi trang cá nhân bật Khóa.',
+      '⭐ Tài khoản OA luôn hoạt động công khai, gỡ bỏ Khóa trang cá nhân khỏi OA.',
+      '🔒 Vô hiệu hóa 100% toàn bộ các phiên bản cũ trước Dorabox v5.1.1.'
     ]
   });
 });
 
-// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 61)
+// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 62)
 app.get(['/api/system/maintenance', '/api/maintenance'], async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
   const clientBuild = extractClientBuild(req);

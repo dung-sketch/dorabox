@@ -2,7 +2,7 @@ use super::escape_html;
 use crate::services::supabase::Post;
 
 pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: bool) -> String {
-    let apk_url = "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk";
+    let apk_url = "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk";
 
     let post = match post_opt {
         Some(p) => p,
@@ -120,6 +120,29 @@ pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: 
     .btn-app {{ display:flex; align-items:center; justify-content:center; gap:8px; width:100%; background:var(--primary); color:#fff; font-weight:700; font-size:15px; padding:14px; border-radius:16px; text-decoration:none; box-shadow:0 4px 14px rgba(0,102,255,0.3); transition:0.2s; }}
     .btn-app:hover {{ background:#0052CC; }}
   </style>
+  <script>
+    (function() {{
+      var ua = navigator.userAgent || '';
+      var isAndroid = /Android/i.test(ua);
+      var isIOS = /iPhone|iPad|iPod/i.test(ua);
+      if (!isAndroid && !isIOS) return;
+      var params = new URLSearchParams(window.location.search);
+      if (params.get('web') === '1') return;
+      var guardKey = 'dorabox_autolaunch_{}';
+      try {{
+        var lastAttempt = Number(sessionStorage.getItem(guardKey) || '0');
+        if (lastAttempt && (Date.now() - lastAttempt) < 12000) return;
+        sessionStorage.setItem(guardKey, String(Date.now()));
+      }} catch (e) {{}}
+      var cleanUrl = window.location.href.split('#')[0];
+      var fallbackWebUrl = cleanUrl + (cleanUrl.indexOf('?') === -1 ? '?web=1' : '&web=1');
+      if (isAndroid) {{
+        window.location.replace("intent://post/{}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url=" + encodeURIComponent(fallbackWebUrl) + ";end");
+      }} else {{
+        window.location.href = "dorabox://post/{}";
+      }}
+    }})();
+  </script>
 </head>
 <body>
   <div class="container">
@@ -139,8 +162,8 @@ pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: 
         </p>
       </div>
       {}
-      <a href="dorabox://post/{}" class="btn-app" style="margin-bottom:10px;">Mở trong ứng dụng Dorabox</a>
-      <a href="{}" class="btn-app" style="background:#F1F5F9; color:#0F172A; box-shadow:none;">Tải Dorabox APK</a>
+      <a href="intent://post/{}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url={};end" class="btn-app" style="margin-bottom:10px;">Mở trong ứng dụng Dorabox</a>
+      <a href="{}" class="btn-apk" style="display:flex; align-items:center; justify-content:center; width:100%; background:#F1F5F9; color:#0F172A; font-weight:700; font-size:15px; padding:14px; border-radius:16px; text-decoration:none;">Tải Dorabox v5.1.1 APK</a>
     </div>
   </div>
 </body>
@@ -153,6 +176,9 @@ pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: 
         post.id,
         "article",
         post.id,
+        post.id,
+        post.id,
+        post.id,
         safe_title,
         safe_desc,
         safe_image,
@@ -163,6 +189,7 @@ pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: 
         safe_username,
         String::new(),
         post.id,
+        apk_url,
         apk_url
     )
 }

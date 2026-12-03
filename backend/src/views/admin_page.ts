@@ -1298,7 +1298,7 @@ export function renderAdminPage(): string {
       </div>
 
       <div class="sidebar-footer">
-        <div>v5.0.1 <span style="color: var(--success); font-weight: 600;">● Live</span></div>
+        <div>v5.1.1 <span style="color: var(--success); font-weight: 600;">● Live</span></div>
         <div style="font-family: var(--font-mono); font-size: 11px;">Production</div>
       </div>
     </aside>
@@ -1505,11 +1505,11 @@ export function renderAdminPage(): string {
                   </div>
                   <div class="mb-2">
                     <label class="form-label" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Tiêu đề thông báo bảo trì</label>
-                    <input type="text" id="maint-title-input" class="db-input" value="Dorabox đang bảo trì nâng cấp V5.0.1" style="padding: 7px 10px; font-size: 12.5px;">
+                    <input type="text" id="maint-title-input" class="db-input" value="Dorabox đang bảo trì nâng cấp V5.1.1" style="padding: 7px 10px; font-size: 12.5px;">
                   </div>
                   <div class="mb-3">
                     <label class="form-label" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Thông điệp gửi người dùng</label>
-                    <textarea id="maint-msg-input" class="db-input" rows="2" style="padding: 7px 10px; font-size: 12.5px;">Hệ thống đang được nâng cấp định kỳ lên phiên bản V5.0.1 để mang lại trải nghiệm mượt mà và đồng bộ nhất. Vui lòng quay lại sau ít phút!</textarea>
+                    <textarea id="maint-msg-input" class="db-input" rows="2" style="padding: 7px 10px; font-size: 12.5px;">Hệ thống đang được nâng cấp định kỳ lên phiên bản V5.1.1 để mang lại trải nghiệm mượt mà và đồng bộ nhất. Vui lòng quay lại sau ít phút!</textarea>
                   </div>
                   <button class="btn-db btn-db-primary btn-db-sm w-100" onclick="saveMaintenanceSettings()">
                     <i class="fas fa-save me-1"></i> Áp Dụng Thiết Lập Bảo Trì
@@ -1915,7 +1915,7 @@ export function renderAdminPage(): string {
                 <form id="form-broadcast" onsubmit="event.preventDefault(); sendBroadcast();">
                   <div class="mb-3">
                     <label class="form-label" style="font-size: 13px; font-weight: 600;">Tiêu Đề Thông Báo *</label>
-                    <input type="text" id="bc-title" class="db-input" placeholder="Ví dụ: Cập nhật Dorabox v5.0.1 đã sẵn sàng!" style="padding-left: 12px;" required oninput="updateBroadcastPreview()">
+                    <input type="text" id="bc-title" class="db-input" placeholder="Ví dụ: Cập nhật Dorabox v5.1.1 đã sẵn sàng!" style="padding-left: 12px;" required oninput="updateBroadcastPreview()">
                   </div>
 
                   <div class="mb-3">
@@ -2672,9 +2672,11 @@ export function renderAdminPage(): string {
         users.forEach(u => {
           const avatarUrl = u.avatar_url || 'https://api.dicebear.com/7.x/identicon/svg?seed=' + u.id;
           const isVerified = Boolean(u.is_verified);
-          const isVip = Boolean(u.is_vip || u.is_oa || u.account_type === 'oa');
+          const vBadge = (u.verification_badge || '').toLowerCase();
+          const isDevAccount = vBadge === 'dev' || vBadge === 'cyan' || vBadge === 'developer' || vBadge === 'tech';
+          const isVip = !isDevAccount && Boolean(u.is_vip || u.is_oa || u.account_type === 'oa' || vBadge === 'gold');
           const isBanned = Boolean(u.is_banned);
-          const isLocked = Boolean(u.is_profile_locked);
+          const isLocked = !isVip && Boolean(u.is_profile_locked);
           const role = u.role || 'user';
 
           let badgesHtml = '';
@@ -2693,7 +2695,6 @@ export function renderAdminPage(): string {
           if (isLocked) {
             badgesHtml += '<span class="status-badge" style="color:#38bdf8; background: rgba(56,189,248,0.14);" title="Đang bật Khóa trang cá nhân"><i class="fas fa-lock"></i> Khóa Trang</span> ';
           }
-          const vBadge = (u.verification_badge || '').toLowerCase();
           if (vBadge === 'dev' || vBadge === 'cyan') {
             badgesHtml += '<span class="status-badge" style="color:#ff7a00; background: rgba(255,122,0,0.15);"><i class="fas fa-code"></i> Tích Nhà Phát Triển</span> ';
           } else if (vBadge === 'gold' || isVip) {
@@ -2732,10 +2733,10 @@ export function renderAdminPage(): string {
               <td style="font-size: 12.5px; color: var(--text-secondary);">\${formatDate(u.created_at)}</td>
               <td style="text-align: right;">
                 <div class="action-btn-group" style="justify-content: flex-end;">
-                  <!-- Khóa / Mở Khóa Trang Cá Nhân -->
-                  <button class="btn-icon \${isLocked ? 'warning' : ''}" onclick="toggleProfileLock('\${safeId}', \${!isLocked})" title="\${isLocked ? 'Mở khóa trang cá nhân' : 'Bật Khóa trang cá nhân'}">
+                  <!-- Khóa / Mở Khóa Trang Cá Nhân (Chỉ áp dụng cho tài khoản cá nhân) -->
+                  \${!isVip ? \`<button class="btn-icon \${isLocked ? 'warning' : ''}" onclick="toggleProfileLock('\${safeId}', \${!isLocked})" title="\${isLocked ? 'Mở khóa trang cá nhân' : 'Bật Khóa trang cá nhân'}">
                     <i class="fas \${isLocked ? 'fa-user-lock' : 'fa-user-check'}" style="\${isLocked ? 'color:#38bdf8' : ''}"></i>
-                  </button>
+                  </button>\` : ''}
                   <!-- Unified Badge Selector -->
                   <button class="btn-icon" onclick="promptSetBadge('\${safeId}', '\${escapeHtml(badgeCur)}')" title="Cấp Huy Hiệu Xác Minh">
                     <i class="fas fa-certificate" style="\${(vBadge === 'dev' || vBadge === 'cyan') ? 'color:#ff7a00' : ((vBadge === 'gold' || isVip) ? 'color:#eab308' : ((vBadge === 'blue' || isVerified) ? 'color:#2563eb' : ''))}"></i>

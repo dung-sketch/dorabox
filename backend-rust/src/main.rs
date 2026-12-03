@@ -5,12 +5,12 @@ mod views;
 
 use crate::config::AppConfig;
 use crate::routes::api::{
-    agora_token_handler, app_version_handler, banned_usernames_handler, create_music_handler,
-    delete_batch_handler, delete_comment_handler, delete_post_handler, fcm_send_handler,
-    feed_config_handler, health_handler, landing_handler, list_music_handler, maintenance_handler,
-    manifest_handler, post_preview_handler, presigned_url_handler, privacy_handler,
-    resolve_username_handler, robots_handler, sitemap_handler, terms_handler, watch_handler,
-    AppState,
+    agora_token_handler, app_version_handler, assetlinks_handler, banned_usernames_handler,
+    create_music_handler, delete_batch_handler, delete_comment_handler, delete_post_handler,
+    fcm_send_handler, feed_config_handler, health_handler, landing_handler, list_music_handler,
+    maintenance_handler, manifest_handler, post_preview_handler, presigned_url_handler,
+    privacy_handler, resolve_username_handler, robots_handler, sitemap_handler, terms_handler,
+    user_preview_handler, watch_handler, AppState,
 };
 use crate::services::fcm::FcmService;
 use crate::services::supabase::SupabaseService;
@@ -25,7 +25,7 @@ use serde_json::json;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 
-const MIN_SUPPORTED_BUILD: i64 = 61;
+const MIN_SUPPORTED_BUILD: i64 = 62;
 
 async fn enforce_client_version(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_lowercase();
@@ -50,12 +50,12 @@ async fn enforce_client_version(req: Request, next: Next) -> Response {
                     Json(json!({
                         "success": false,
                         "code": "APP_UPDATE_REQUIRED",
-                        "error": "Phiên bản này đã ngừng hỗ trợ. Vui lòng cập nhật lên Dorabox v5.0.1 để tiếp tục sử dụng.",
-                        "latest_version": "5.0.1",
-                        "min_version": "5.0.1",
+                        "error": "Phiên bản này đã ngừng hỗ trợ. Vui lòng cập nhật lên Dorabox v5.1.1 để tiếp tục sử dụng.",
+                        "latest_version": "5.1.1",
+                        "min_version": "5.1.1",
                         "min_supported_build": MIN_SUPPORTED_BUILD,
-                        "build_number": 61,
-                        "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.0.1.apk"
+                        "build_number": 62,
+                        "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk"
                     })),
                 )
                     .into_response();
@@ -89,6 +89,10 @@ async fn main() {
     let app = Router::new()
         // SSR Pages & Assets
         .route("/", get(landing_handler))
+        .route("/.well-known/assetlinks.json", get(assetlinks_handler))
+        .route("/api/.well-known/assetlinks.json", get(assetlinks_handler))
+        .route("/u/:id", get(user_preview_handler))
+        .route("/user/:id", get(user_preview_handler))
         .route("/p/:id", get(post_preview_handler))
         .route("/post/:id", get(post_preview_handler))
         .route("/watch", get(watch_handler))
@@ -129,7 +133,7 @@ async fn main() {
     let addr = format!("0.0.0.0:{}", port);
     println!("🦀 ===============================================");
     println!("🚀 Dorabox Rust Server running at http://{}", addr);
-    println!("📦 Version: 5.0.1 | High Performance Async Axum");
+    println!("📦 Version: 5.1.1 | High Performance Async Axum");
     println!("🦀 ===============================================");
 
     let listener = tokio::net::TcpListener::bind(&addr)

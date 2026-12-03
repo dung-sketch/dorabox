@@ -119,7 +119,7 @@ const auditLogsBuffer: SecurityAuditLog[] = [
     eventType: 'admin_login',
     severity: 'info',
     actor: 'system',
-    details: 'Hệ thống bảo vệ Dorabox Security Shield v5.0.1 sẵn sàng.'
+    details: 'Hệ thống bảo vệ Dorabox Security Shield v5.1.1 sẵn sàng.'
   }
 ];
 
@@ -583,15 +583,20 @@ router.post('/users/:id/set-badge', async (req, res) => {
         console.warn('admin_set_user_badge RPC notice:', rpcErr.message || rpcErr);
       }
       // Thử cập nhật trực tiếp bảng profiles
+      const profileUpdate: Record<string, any> = {
+        verification_badge: badgeForDb,
+        is_verified: isVerified,
+        is_oa: isOA,
+        account_type: isOA ? 'oa' : 'personal',
+        updated_at: new Date().toISOString(),
+      };
+      if (isOA) {
+        profileUpdate.is_profile_locked = false;
+        profileUpdate.profile_locked_at = null;
+      }
       let { data, error } = await supabaseAdmin
         .from('profiles')
-        .update({
-          verification_badge: badgeForDb,
-          is_verified: isVerified,
-          is_oa: isOA,
-          account_type: isOA ? 'oa' : 'personal',
-          updated_at: new Date().toISOString(),
-        })
+        .update(profileUpdate)
         .eq('id', id)
         .select()
         .maybeSingle();
@@ -616,6 +621,13 @@ router.post('/users/:id/set-badge', async (req, res) => {
 
       if (error) throw error;
       userResult = data;
+    }
+
+    if (isOA) {
+      await supabaseAdmin
+        .from('profiles')
+        .update({ is_profile_locked: false, profile_locked_at: null })
+        .eq('id', id);
     }
 
     logSecurityEvent(
@@ -742,6 +754,43 @@ router.post('/users/:id/toggle-profile-lock', async (req, res) => {
   try {
     const { id } = req.params;
     const locked = Boolean(req.body?.isProfileLocked);
+
+    const { data: targetProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('id, is_oa, account_type, verification_badge')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!targetProfile) {
+      return res.status(404).json({ error: 'Không tìm thấy người dùng.' });
+    }
+
+    const vBadge = String(targetProfile.verification_badge || '').toLowerCase().trim();
+    const isDevBadge = vBadge === 'dev' || vBadge === 'cyan' || vBadge === 'developer' || vBadge === 'tech';
+    const isOA = !isDevBadge &&
+      (targetProfile.is_oa === true || targetProfile.account_type === 'oa' || vBadge === 'gold');
+
+    if (isOA) {
+      await supabaseAdmin
+        .from('profiles')
+        .update({
+          is_profile_locked: false,
+          profile_locked_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id);
+
+      if (locked) {
+        return res.status(400).json({
+          error: 'Tài khoản Official Account (OA) luôn hoạt động công khai và không sử dụng Khóa trang cá nhân.',
+        });
+      }
+      return res.json({
+        success: true,
+        user: { ...targetProfile, is_profile_locked: false },
+        message: '🔓 Tài khoản OA luôn công khai (không áp dụng khóa trang cá nhân).',
+      });
+    }
 
     let userResult: any = null;
     const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('admin_set_user_profile_locked', {
@@ -1607,7 +1656,16 @@ router.post(['/requests/:id/approve', '/oa-requests/:id/approve'], async (req, r
     const isOA = /(tích vàng|official|\boa\b)/i.test(reasonStr);
 
     const profilePatch = isOA
-      ? { is_oa: true, is_vip: true, is_verified: true, verification_badge: 'gold', account_type: 'oa', updated_at: new Date().toISOString() }
+      ? {
+          is_oa: true,
+          is_vip: true,
+          is_verified: true,
+          verification_badge: 'gold',
+          account_type: 'oa',
+          is_profile_locked: false,
+          profile_locked_at: null,
+          updated_at: new Date().toISOString(),
+        }
       : { is_verified: true, verification_badge: 'blue', updated_at: new Date().toISOString() };
 
     const { error: profErr } = await supabaseAdmin.from('profiles').update(profilePatch).eq('id', targetUserId);
@@ -2444,7 +2502,7 @@ export interface MaintenanceConfig {
 export let maintenanceConfigState: MaintenanceConfig = {
   enabled: false,
   title: 'Dorabox đang bảo trì hệ thống',
-  message: 'Hệ thống đang được nâng cấp lên phiên bản V5.0.1 để mang lại trải nghiệm mượt mà và đồng bộ nhất. Vui lòng quay lại sau ít phút!',
+  message: 'Hệ thống đang được nâng cấp lên phiên bản V5.1.1 để mang lại trải nghiệm mượt mà và đồng bộ nhất. Vui lòng quay lại sau ít phút!',
   estimated_end: null,
   updated_at: new Date().toISOString(),
 };
