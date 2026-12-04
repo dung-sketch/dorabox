@@ -18,11 +18,11 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-const LATEST_APP_VERSION = '5.1.2';
-const LATEST_APP_BUILD = 63;
-const MIN_SUPPORTED_VERSION = '5.1.2';
-const MIN_SUPPORTED_BUILD = 63;
-const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk';
+const LATEST_APP_VERSION = '5.2.2';
+const LATEST_APP_BUILD = 64;
+const MIN_SUPPORTED_VERSION = '5.2.2';
+const MIN_SUPPORTED_BUILD = 64;
+const LATEST_APK_URL = 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.2.2.apk';
 
 function extractClientBuild(req: express.Request): number {
   const rawHeader = req.headers['x-dorabox-build'];
@@ -35,7 +35,7 @@ function extractClientBuild(req: express.Request): number {
 app.use(cors());
 app.use(express.json());
 
-// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 5.1.2 / build < 63)
+// Cổng kiểm soát phiên bản: vô hiệu hóa 100% API đối với các phiên bản cũ (< 5.2.2 / build < 64)
 app.use((req, res, next) => {
   const pathOnly = (req.path || req.url || '').split('?')[0].toLowerCase();
   if (!pathOnly.startsWith('/api/')) return next();
@@ -324,10 +324,10 @@ app.get('/', async (req, res) => {
       realPosts,
       oaProfiles,
       changelog: [
-        '⚡ Trò chuyện siêu mượt 120 FPS: Mở bàn phím tức thì, đồng bộ Realtime ổn định & không khựng khi nhận tin nhắn mới.',
-        '🖼️ Tải ảnh & video qua streaming trực tiếp mượt mà, tiến trình phần trăm thời gian thực không nhấp nháy.',
-        '🔗 Tự động mở trực tiếp ứng dụng Dorabox khi bấm liên kết chia sẻ nhờ Android App Links chuẩn xác.',
-        '🔒 Đồng bộ Dorabox v5.1.2 & vô hiệu hóa 100% toàn bộ các phiên bản cũ trước đó.'
+        '👥 Nhấn vào ảnh đại diện thành viên trong Nhóm chat để xem thẳng trang cá nhân.',
+        '⚡ Trò chuyện & mở bàn phím mượt mà 120 FPS: Triệt tiêu giật lag khi bấm vào tin nhắn và gõ phím.',
+        '🖼️ Giữ nguyên định dạng & tỷ lệ ảnh/video gốc sắc nét trong trò chuyện và bảng tin.',
+        '✍️ Hiển thị trạng thái "Đang soạn tin..." tinh tế & vô hiệu hóa 100% các phiên bản cũ trước v5.2.2.'
       ]
     })
   );
@@ -495,7 +495,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// App Version & Force Update Check v5.1.2 (Edge Caching 15s)
+// App Version & Force Update Check v5.2.2 (Edge Caching 15s)
 app.get('/api/app-version', async (req, res) => {
   res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
   const feedCfg = await getFeedConfigState();
@@ -508,15 +508,15 @@ app.get('/api/app-version', async (req, res) => {
     apk_url: LATEST_APK_URL,
     force_update: true,
     changelog: [
-      '⚡ Tối ưu bàn phím & đồng bộ tin nhắn Realtime tức thì, triệt tiêu khựng lag khi tin mới tới.',
-      '🖼️ Gửi ảnh & video streaming siêu mượt trên Cloudflare R2 với tiến trình thực.',
-      '🔗 Mở trực tiếp liên kết chia sẻ bằng ứng dụng Dorabox (xác thực Android App Links chuẩn xác).',
-      '🔒 Vô hiệu hóa 100% toàn bộ phiên bản cũ trước Dorabox v5.1.2.'
+      '👥 Sửa lỗi bấm vào ảnh đại diện thành viên trong phần Thành viên nhóm để mở trang cá nhân.',
+      '⚡ Tối ưu bàn phím & mở tin nhắn 120 FPS không giật lag.',
+      '🖼️ Khôi phục định dạng & tỷ lệ ảnh/video gốc chuẩn xác (không bị ép khung dọc).',
+      '✍️ Nâng cấp hiển thị "Đang soạn tin..." gọn đẹp & vô hiệu hóa 100% phiên bản cũ trước Dorabox v5.2.2.'
     ]
   });
 });
 
-// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 63)
+// Kiểm tra trạng thái bảo trì & vô hiệu hóa 100% phiên bản cũ (< build 64)
 app.get(['/api/system/maintenance', '/api/maintenance'], async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
   const clientBuild = extractClientBuild(req);

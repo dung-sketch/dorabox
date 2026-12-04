@@ -25,7 +25,7 @@ use serde_json::json;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 
-const MIN_SUPPORTED_BUILD: i64 = 63;
+const MIN_SUPPORTED_BUILD: i64 = 64;
 
 async fn enforce_client_version(req: Request, next: Next) -> Response {
     let path = req.uri().path().to_lowercase();
@@ -50,12 +50,12 @@ async fn enforce_client_version(req: Request, next: Next) -> Response {
                     Json(json!({
                         "success": false,
                         "code": "APP_UPDATE_REQUIRED",
-                        "error": "Phiên bản này đã ngừng hỗ trợ. Vui lòng cập nhật lên Dorabox v5.1.2 để tiếp tục sử dụng.",
-                        "latest_version": "5.1.2",
-                        "min_version": "5.1.2",
+                        "error": "Phiên bản này đã ngừng hỗ trợ. Vui lòng cập nhật lên Dorabox v5.2.2 để tiếp tục sử dụng.",
+                        "latest_version": "5.2.2",
+                        "min_version": "5.2.2",
                         "min_supported_build": MIN_SUPPORTED_BUILD,
-                        "build_number": 63,
-                        "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk"
+                        "build_number": 64,
+                        "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.2.2.apk"
                     })),
                 )
                     .into_response();
@@ -133,7 +133,7 @@ async fn main() {
     let addr = format!("0.0.0.0:{}", port);
     println!("🦀 ===============================================");
     println!("🚀 Dorabox Rust Server running at http://{}", addr);
-    println!("📦 Version: 5.1.2 | High Performance Async Axum");
+    println!("📦 Version: 5.2.2 | High Performance Async Axum");
     println!("🦀 ===============================================");
 
     let listener = tokio::net::TcpListener::bind(&addr)
