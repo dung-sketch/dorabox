@@ -2,7 +2,7 @@ use super::escape_html;
 use crate::services::supabase::Post;
 
 pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: bool) -> String {
-    let apk_url = "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk";
+    let apk_url = "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk";
 
     let post = match post_opt {
         Some(p) => p,
@@ -137,7 +137,17 @@ pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: 
       var cleanUrl = window.location.href.split('#')[0];
       var fallbackWebUrl = cleanUrl + (cleanUrl.indexOf('?') === -1 ? '?web=1' : '&web=1');
       if (isAndroid) {{
-        window.location.replace("intent://post/{}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url=" + encodeURIComponent(fallbackWebUrl) + ";end");
+        var intentUrl = "intent://post/{}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url=" + encodeURIComponent(fallbackWebUrl) + ";end";
+        try {{
+          var a = document.createElement('a');
+          a.href = intentUrl;
+          a.style.display = 'none';
+          document.documentElement.appendChild(a);
+          a.click();
+        }} catch (e) {{}}
+        setTimeout(function() {{
+          window.location.replace(intentUrl);
+        }}, 120);
       }} else {{
         window.location.href = "dorabox://post/{}";
       }}
@@ -163,7 +173,7 @@ pub fn render_post_preview(post_opt: Option<&Post>, host: &str, _is_restricted: 
       </div>
       {}
       <a href="intent://post/{}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url={};end" class="btn-app" style="margin-bottom:10px;">Mở trong ứng dụng Dorabox</a>
-      <a href="{}" class="btn-apk" style="display:flex; align-items:center; justify-content:center; width:100%; background:#F1F5F9; color:#0F172A; font-weight:700; font-size:15px; padding:14px; border-radius:16px; text-decoration:none;">Tải Dorabox v5.1.1 APK</a>
+      <a href="{}" class="btn-apk" style="display:flex; align-items:center; justify-content:center; width:100%; background:#F1F5F9; color:#0F172A; font-weight:700; font-size:15px; padding:14px; border-radius:16px; text-decoration:none;">Tải Dorabox v5.1.2 APK</a>
     </div>
   </div>
 </body>

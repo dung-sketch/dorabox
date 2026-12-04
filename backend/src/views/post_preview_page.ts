@@ -98,8 +98,8 @@ export function renderPostPreviewPage(
   } = {}
 ): string {
   const host = options.host || 'www.zpiltk.io.vn';
-  const apkUrl = options.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk';
-  const version = options.version || '5.1.1';
+  const apkUrl = options.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk';
+  const version = options.version || '5.1.2';
 
   // Trường hợp không tìm thấy bài viết
   if (!post || options.notFound) {
@@ -324,7 +324,18 @@ export function renderPostPreviewPage(
 
       if (isAndroid) {
         var intentUrl = "intent://post/${post.id}#Intent;scheme=dorabox;package=com.tinelfi.dorabox;S.browser_fallback_url=" + encodeURIComponent(fallbackWebUrl) + ";end";
-        window.location.replace(intentUrl);
+        try {
+          var launchAnchor = document.createElement('a');
+          launchAnchor.href = intentUrl;
+          launchAnchor.style.display = 'none';
+          document.documentElement.appendChild(launchAnchor);
+          launchAnchor.click();
+        } catch (e) {}
+        setTimeout(function() {
+          if (!appOpened && !document.hidden) {
+            window.location.replace(intentUrl);
+          }
+        }, 120);
       } else {
         window.location.href = "dorabox://post/${post.id}";
         setTimeout(function() {

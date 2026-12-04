@@ -29,8 +29,8 @@ pub struct AppState {
 pub async fn landing_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let (posts, profiles) = state.supabase.get_landing_showcase().await;
     let html = render_landing_page(
-        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk",
-        "5.1.1",
+        "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk",
+        "5.1.2",
         &posts,
         &profiles,
     );
@@ -74,7 +74,7 @@ pub async fn user_preview_handler(Path(user_id): Path<String>) -> impl IntoRespo
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
         .collect();
-    let apk_url = "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk";
+    let apk_url = "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk";
     let html = format!(
         r#"<!DOCTYPE html>
 <html lang="vi">
@@ -110,9 +110,9 @@ pub async fn user_preview_handler(Path(user_id): Path<String>) -> impl IntoRespo
 <body>
   <div class="card">
     <h2 style="margin:0 0 10px;">Mở bằng ứng dụng Dorabox</h2>
-    <p style="margin:0 0 20px; color:#64748B; font-size:14px;">Vui lòng mở liên kết này trực tiếp trong ứng dụng Dorabox v5.1.1.</p>
+    <p style="margin:0 0 20px; color:#64748B; font-size:14px;">Vui lòng mở liên kết này trực tiếp trong ứng dụng Dorabox v5.1.2.</p>
     <a class="btn primary" href="dorabox://user/{safe_id}">Mở trong Dorabox</a>
-    <a class="btn secondary" href="{apk_url}">Tải Dorabox Android v5.1.1</a>
+    <a class="btn secondary" href="{apk_url}">Tải Dorabox Android v5.1.2</a>
   </div>
 </body>
 </html>"#
@@ -306,9 +306,9 @@ pub async fn health_handler() -> impl IntoResponse {
     Json(json!({
         "platform": "Dorabox Rust API",
         "status": "online",
-        "version": "5.1.1",
-        "build_number": 62,
-        "min_supported_build": 62,
+        "version": "5.1.2",
+        "build_number": 63,
+        "min_supported_build": 63,
         "engine": "Axum / Tokio / Rust 2024",
     }))
 }
@@ -323,18 +323,18 @@ pub async fn app_version_handler(State(state): State<Arc<AppState>>) -> impl Int
     (
         [(header::CACHE_CONTROL, "public, s-maxage=15, stale-while-revalidate=60")],
         Json(json!({
-            "latest_version": "5.1.1",
-            "build_number": 62,
-            "min_supported_version": "5.1.1",
-            "min_supported_build": 62,
+            "latest_version": "5.1.2",
+            "build_number": 63,
+            "min_supported_version": "5.1.2",
+            "min_supported_build": 63,
             "feed_shuffle_enabled": shuffle,
-            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk",
+            "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk",
             "force_update": true,
             "changelog": [
-                "🔗 Mở trực tiếp trong ứng dụng Dorabox qua liên kết chia sẻ ngay cả khi vừa nâng cấp phiên bản.",
-                "👥 Khắc phục hiển thị bài viết cho bạn bè đã kết bạn khi trang cá nhân đang bật Khóa.",
-                "⭐ Tài khoản OA luôn công khai, loại bỏ Khóa trang cá nhân dư thừa.",
-                "🔒 Vô hiệu hóa 100% toàn bộ phiên bản cũ trước Dorabox v5.1.1."
+                "⚡ Tối ưu bàn phím mượt mà 120 FPS, đồng bộ tin nhắn Realtime tức thì & triệt tiêu khựng khi có tin mới.",
+                "🖼️ Tải ảnh & video qua streaming trực tiếp mượt mà trên Cloudflare R2.",
+                "🔗 Mở thẳng ứng dụng từ liên kết chia sẻ nhờ Android App Links xác thực chuẩn xác.",
+                "🔒 Vô hiệu hóa 100% toàn bộ phiên bản cũ trước Dorabox v5.1.2."
             ]
         })),
     )
@@ -357,7 +357,7 @@ pub async fn maintenance_handler(
         .and_then(|s| s.trim().parse::<i64>().ok());
     let effective_build = header_build.or(query.b).or(query.build).unwrap_or(0);
 
-    if effective_build < 62 {
+    if effective_build < 63 {
         return (
             [(header::CACHE_CONTROL, "private, no-store, no-cache, must-revalidate")],
             Json(json!({
@@ -366,9 +366,9 @@ pub async fn maintenance_handler(
                     "enabled": true,
                     "force_update": true,
                     "title": "Phiên bản Dorabox này đã ngừng hỗ trợ",
-                    "message": "Toàn bộ phiên bản cũ đã bị vô hiệu hóa để nâng cao bảo mật. Vui lòng cập nhật lên Dorabox v5.1.1 để tiếp tục sử dụng: https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk",
-                    "latest_version": "5.1.1",
-                    "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk",
+                    "message": "Toàn bộ phiên bản cũ đã bị vô hiệu hóa để nâng cao bảo mật. Vui lòng cập nhật lên Dorabox v5.1.2 để tiếp tục sử dụng: https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk",
+                    "latest_version": "5.1.2",
+                    "apk_url": "https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk",
                     "estimated_end": Value::Null
                 }
             })),

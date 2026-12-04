@@ -37,8 +37,8 @@ function formatMockTime(dateStr?: string): string {
 }
 
 export function renderLandingPage(config: LandingPageConfig): string {
-  const version = config.latestVersion || '5.1.1';
-  const apkUrl = config.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.1.apk';
+  const version = config.latestVersion || '5.1.2';
+  const apkUrl = config.apkUrl || 'https://doraboxcdn.zpiltk.io.vn/apk/Dorabox-v5.1.2.apk';
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(apkUrl)}&color=0066FF&bgcolor=FFFFFF`;
 
   const doraboxProfile = (config.oaProfiles || []).find((p: any) => p.username === 'dorabox');
@@ -115,7 +115,7 @@ export function renderLandingPage(config: LandingPageConfig): string {
     : `
       ${renderMockPost({
         id: '56f5fdaf-6241-469f-a975-314387db03a1',
-        content: 'Phiên bản Dorabox 5.1.1 chính thức ra mắt: Mở trực tiếp từ liên kết chia sẻ, bạn bè xem đầy đủ bài viết khi trang cá nhân khóa, tối ưu OA luôn công khai & đồng bộ toàn nền tảng.',
+        content: 'Phiên bản Dorabox 5.1.2 chính thức ra mắt: Trò chuyện bàn phím mượt mà 120 FPS, đồng bộ tin nhắn tức thì, gửi ảnh/video streaming tốc độ cao & tự động mở liên kết chia sẻ.',
         likes_count: 0,
         comments_count: 0,
         created_at: '2026-11-11T08:47:45.081111+00:00',

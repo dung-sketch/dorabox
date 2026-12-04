@@ -1,6 +1,6 @@
 [package]
 name = "backend-rust"
-version = "5.1.1"
+version = "5.1.2"
 edition = "2021"
 authors = ["Dorabox Team"]
 description = "High-performance Rust backend for Dorabox Social Platform"
